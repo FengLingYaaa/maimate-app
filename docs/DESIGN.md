@@ -1174,3 +1174,16 @@ https://maimate.flya.ccwu.cc/MaiMate-latest.apk
 - 验证证据：`npm run lint`、全部 15 个 `test:*`、`git diff --check` 通过；两个工作流经 actionlint 1.7.7 检查通过；在沙盒模拟了页脚替换、Release 说明拼接与旧段替换。线上当前仍为 v1.17.3。
 - 状态：本地提交，未推送。
 - 下一步：用户确认后推送；推送本身会改动 `.landing-deploy/`，触发首次自动部署（v1.19.0 Release 已存在），把线上从 v1.17.3 更新到 v1.19.0，并在页脚显示部署提交。之后再确认是否开工第二十轮修复。
+
+### 2026-12-09 — 第二十轮修复实施（⑥ ⑦ ① ② ③ ④ ⑤）
+
+- 用户目标：见上方「第二十轮用户反馈：修复方案确认」；用户 2026-12-09 13:27 下达开工指令，按 ⑥ → ⑦ → ①–⑤ 实施，只在本地提交。
+- ⑥ OCR（`0edf1af`）：新增 `src/data/ocr-session.ts`（`applyImageMatches` / `shouldApplyImageResult` / `appendPendingImages` / `describeOcrProgress`）。`TitleRecognizer` 守卫改为只丢弃「识别期间被删除」（`removedUris` ref）或「会话已清空/关闭」（`sessionGeneration` ref）的结果；缩略图在识别前加入；状态分「正在识别文字 / 正在匹配曲名」，匹配前让出一帧。`title-search.ts`：成绩界面标签行（「TAP点宙」「MASTER大顺」「CRITICAL|PERFECT完美…」「曲目04」「同步遊玩」、去掉数字符号后 ≤1 字符的碎片）归为噪音；滑窗与整行编辑距离前加字符多重集下界剪枝（只跳过不可能命中的组合）。用户截图文字单图匹配约 1050 ms → 33 ms（桌面 node），第 1 名不变，不再混入 BREAK 误撞。
+- ⑦ 快照存储（`ac1dcf0`）：新增 `snapshot-codec.ts`（元组精简，不存 title/level/levelLabel/rate，importedAt 存记录头；每 50 份一个关键帧，其余存相对上一份的增量）、`snapshot-repository.ts`（一份一个文件 + `index.json`；删除/裁剪时重新编码受影响的那份；`exportArchive`/`importArchive`/`validateSnapshotArchive`）、`snapshot-fs.ts`（`documentDirectory/score-snapshots/`）。`score-store` 只持有快照元数据，`loadSnapshot` 按需解码；启动时把旧 AsyncStorage 键迁移成文件后删除该键。默认保留 20 → 500：设置新增 `snapshotLimitCustomized`，读到 20 且未标记手动修改时视为旧默认升级为 500（v1.20.0 之前手动设成 20 的用户无法区分，也会升到 500）。调低上限立即裁剪。设置页显示当前占用与满载估算；存储占用统计计入快照与 B50 历史目录。备份新增可选 `snapshotArchive`（全部快照，编码后体积小），`scores.snapshots` 只带最新 1 份完整快照给旧版 App；旧格式备份恢复时写旧键、启动自动迁移。实测（1000 条成绩、模拟 520 次同步）：关键帧 218 KB → 38 KB，单次增量约 0.4 KB，500 份约 0.62 MB；旧格式 500 份约 106 MB。
+- ①② Rating 补录与历史 B50（`d2d7f96`）：新增 `b50-history.ts`（精简 B50 记录、`sameB50`、`compareB50Records`、`B50HistoryRepository`，目录 `b50-history/`）、`store/b50-history-store.ts`、`snapshot-backfill.ts`、`store/snapshot-backfill-runner.ts`、`rating-history.ts` `mergeBackfillPoints`（同一时刻跳过、同一天紧邻上一个点 Rating 相同跳过、不覆盖已有点）。每次同步成功保存一份 B50（与上一份相同不存）。启动时曲库与快照就绪后自动补录一次（标记 `maimate.snapshot-backfill.v1`），Rating 历史页有「从快照补录」按钮并显示补录数量。新页面 `app/b50-history.tsx`：只读查看某次 B50（B15/B35 列表复用 `RatingEntryRow`），可换日期、与另一天对比新进/掉出/提升；Rating 历史页点曲线或「最近记录」任一行打开当时的 B50。补录的 B50 按补录时的曲库重算，页面标注「补录」。备份新增可选 `b50History`。
+- ③④ 快照页（`ecc809f`）：新增公共组件 `src/components/AppDialog.tsx`（多按钮，>2 个竖排；`confirmDialog`/`noticeDialog`），推分计划页的本地 ConfirmDialog 改用它；快照页 4 处 `Alert.alert` 全部替换。战报去掉每行「+N server RA」与「服务器 RA 更新」，改为「B50 提升」计数、「B50 提升曲目 N 首」、分享选项「仅 B50 提升」；分享图同步（「B50 加分合计」）；展示行不再包含「达成率没变、只有服务器 RA 字段变化」的行。`snapshot-battle.ts` 新增 `battleDisplayRows` / `onlyB50Improvements` / `sumB50Increases`；`server-ra.ts` 与报告字段保留（旧回归仍覆盖）。设置页 6 处、数据备份页 1 处、歌曲详情页 2 处原生弹窗未动。
+- ⑤ 别名（`ee8b8e3`）：`src/data/alias-line.ts` `fitAliasFirstLine`；详情页用隐藏测量层取每个 chip 宽度，默认只显示第一行，行尾「展开 · 共 N 个」，展开后「收起」；自定义别名仍在最前。
+- 新增回归：`test:ocr`、`test:snapshot-storage`、`test:b50-history`、`test:alias-line`；更新 `test:features`（默认快照数 500）、`test:snapshot`（B50 提升辅助函数）。
+- 验证证据：`npm run lint`、全部 19 个 `test:*`、`git diff --check` 通过；`npx expo export --platform android` 在本沙箱完成 Metro 打包（1992 个模块，无模块解析或语法错误），最后一步 Hermes 字节码因 hermesc 是 x86-64 二进制、沙箱为 aarch64 而无法运行（环境限制，与本轮改动无关，CI 上会完整执行）。未做 Android 真机验证（文件存储、迁移、弹窗、别名测量都需要真机确认）。
+- 状态：本地提交，未推送，未改版本号。
+- 下一步：用户确认后推送；建议版本 v1.20.0（versionCode 41），bump 与 changelog、打 tag 需另行确认。
