@@ -15,6 +15,7 @@ import { DEFAULT_SETTINGS, mergeDetailBoards, normalizeSnapshotLimit, resolveSto
 import { RATING_HISTORY_MAX_POINTS, normalizeRatingHistoryPoints, type RatingHistoryPoint } from './rating-history';
 import { countCustomAliases, normalizeCustomAliasMap } from './custom-aliases';
 import { validateSnapshotArchive, type SnapshotArchive } from './snapshot-repository';
+import { B50_HISTORY_MAX_RECORDS, normalizeB50Records, type B50HistoryRecord } from './b50-history';
 
 /** 备份文件格式标识与当前 schema 版本。 */
 export const BACKUP_FORMAT = 'cc.flya.maimate.backup';
@@ -66,6 +67,8 @@ export interface BackupData {
    * 并忽略 scores.snapshots（后者只是给旧版 App 用的最新几份完整快照）。
    */
   snapshotArchive?: SnapshotArchive;
+  /** v1.20.0 可选：历史 B50（精简）。存在时恢复为整体替换；旧备份没有时保留本机记录。 */
+  b50History?: B50HistoryRecord[];
 }
 
 export interface MaiMateBackup {
@@ -87,6 +90,8 @@ export interface BackupSummary {
   ratingHistoryPoints?: number | null;
   /** v1.19.0：自定义别名条数；null = 备份不含该字段。 */
   customAliases?: number | null;
+  /** v1.20.0：历史 B50 份数；null = 备份不含该字段。 */
+  b50History?: number | null;
   /** v1.19.0：单字段校验失败/截断等非致命问题（不影响其它字段导入）。 */
   warnings?: string[];
 }
@@ -141,6 +146,7 @@ export function buildBackup(
         : {}),
       ...(data.customAliases !== undefined ? { customAliases: normalizeCustomAliasMap(data.customAliases) } : {}),
       ...(data.snapshotArchive !== undefined ? { snapshotArchive: data.snapshotArchive } : {}),
+      ...(data.b50History !== undefined ? { b50History: normalizeB50Records(data.b50History) } : {}),
     },
     excluded: ['divingFishToken', 'musicCache', 'chartStatsCache', 'downloadedCovers'],
   };
@@ -271,8 +277,8 @@ function normalizeBilibiliLink(input: unknown): BilibiliVideoLink | null {
 export function parseOptionalBackupFields(
   data: Record<string, unknown>,
   warnings: string[],
-): Pick<BackupData, 'ratingHistory' | 'customAliases' | 'snapshotArchive'> {
-  const result: Pick<BackupData, 'ratingHistory' | 'customAliases' | 'snapshotArchive'> = {};
+): Pick<BackupData, 'ratingHistory' | 'customAliases' | 'snapshotArchive' | 'b50History'> {
+  const result: Pick<BackupData, 'ratingHistory' | 'customAliases' | 'snapshotArchive' | 'b50History'> = {};
   if (data.ratingHistory !== undefined) {
     try {
       if (!Array.isArray(data.ratingHistory)) throw new Error('not array');
@@ -302,6 +308,18 @@ export function parseOptionalBackupFields(
     } else {
       result.snapshotArchive = { v: 1, records };
       if (records.length < total) warnings.push(`快照有 ${total - records.length} 份无效或链不完整，已跳过`);
+    }
+  }
+  if (data.b50History !== undefined) {
+    if (!Array.isArray(data.b50History)) {
+      warnings.push('历史 B50 数据损坏，已跳过（保留本机记录）');
+    } else {
+      const records = normalizeB50Records(data.b50History, B50_HISTORY_MAX_RECORDS);
+      if (data.b50History.length > 0 && records.length === 0) warnings.push('历史 B50 数据损坏，已跳过（保留本机记录）');
+      else {
+        result.b50History = records;
+        if (records.length < data.b50History.length) warnings.push(`历史 B50 有 ${data.b50History.length - records.length} 份无效或重复，已跳过`);
+      }
     }
   }
   return result;
@@ -500,6 +518,7 @@ export function parseAndValidateBackup(text: string, now = Date.now()): { backup
     hasFortuneSeed: Boolean(fortuneSeed),
     ratingHistoryPoints: optional.ratingHistory ? optional.ratingHistory.length : null,
     customAliases: optional.customAliases ? countCustomAliases(optional.customAliases) : null,
+    b50History: optional.b50History ? optional.b50History.length : null,
     warnings,
   };
 

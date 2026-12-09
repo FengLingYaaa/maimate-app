@@ -11,7 +11,8 @@ import { useRatingHistoryStore } from '../store/rating-history-store';
 import { RATING_HISTORY_STORAGE_KEY } from './rating-history';
 import { CUSTOM_ALIAS_STORAGE_KEY, countCustomAliases, loadCustomAliases } from './custom-aliases';
 import { getCustomAliasMap } from './song-aliases';
-import { getSnapshotRepository } from './snapshot-fs';
+import { getB50HistoryRepository, getSnapshotRepository } from './snapshot-fs';
+import { useB50HistoryStore } from '../store/b50-history-store';
 import { normalizeSnapshotLimit } from './settings-defaults';
 
 /** v1.20.0：备份里额外带的完整快照份数（给旧版 App 恢复用；新版用 snapshotArchive）。 */
@@ -79,6 +80,7 @@ async function gatherBackupData(): Promise<BackupData> {
     ratingHistory,
     customAliases: getCustomAliasMap(),
     snapshotArchive,
+    b50History: await getB50HistoryRepository().exportAll(),
   };
 }
 
@@ -91,6 +93,7 @@ function summarizeBuilt(backup: ReturnType<typeof buildBackup>): BackupSummary {
     hasFortuneSeed: Boolean(backup.data.fortuneSeed),
     ratingHistoryPoints: backup.data.ratingHistory?.length ?? 0,
     customAliases: countCustomAliases(backup.data.customAliases ?? {}),
+    b50History: backup.data.b50History?.length ?? 0,
   };
 }
 
@@ -204,5 +207,6 @@ export async function restoreBackup(backup: ReturnType<typeof parseAndValidateBa
       normalizeSnapshotLimit(backup.data.settings.snapshotLimit),
     );
   }
+  if (backup.data.b50History) await useB50HistoryStore.getState().replaceAll(backup.data.b50History);
   await reloadPersistedStores();
 }

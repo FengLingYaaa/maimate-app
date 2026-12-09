@@ -17,6 +17,8 @@ import { loadStoredAliases } from '../src/api/aliases';
 import { loadCustomAliases } from '../src/data/custom-aliases';
 import { useLevelStore } from '../src/data/level-store';
 import { useRatingHistoryStore } from '../src/store/rating-history-store';
+import { useB50HistoryStore } from '../src/store/b50-history-store';
+import { runSnapshotBackfillOnce } from '../src/store/snapshot-backfill-runner';
 
 export default function RootLayout() {
   const loadData = useMusicStore(s => s.loadData);
@@ -25,6 +27,8 @@ export default function RootLayout() {
   const loadScores = useScoreStore(s => s.loadScores);
   const loadSettings = useSettingsStore(s => s.loadSettings);
   const loadBilibiliLinks = useBilibiliStore(s => s.loadLinks);
+  const musicCount = useMusicStore(s => s.rawData.length);
+  const scoresLoaded = useScoreStore(s => s.loaded);
 
   useEffect(() => {
     loadData();
@@ -39,7 +43,15 @@ export default function RootLayout() {
     void loadCustomAliases();
     // v1.19.0：定数变更报告。
     void useLevelStore.getState().load();
+    // v1.20.0：历史 B50。
+    void useB50HistoryStore.getState().load();
   }, []);
+
+  // v1.20.0：曲库与快照都就绪后，从本机快照一次性补录 Rating 历史与历史 B50（失败下次启动再试）。
+  useEffect(() => {
+    if (musicCount === 0 || !scoresLoaded) return;
+    void runSnapshotBackfillOnce().catch(() => undefined);
+  }, [musicCount, scoresLoaded]);
 
   if (loading) {
     return (
@@ -66,6 +78,7 @@ export default function RootLayout() {
         <Stack.Screen name="song" />
         <Stack.Screen name="b50" />
         <Stack.Screen name="rating-target" options={{ headerShown: true, title: '目标 Rating', headerStyle: { backgroundColor: Colors.bg.primary }, headerTintColor: Colors.text.primary, contentStyle: { backgroundColor: Colors.bg.primary } }} />
+        <Stack.Screen name="b50-history" options={{ headerShown: true, title: '历史 B50', headerStyle: { backgroundColor: Colors.bg.primary }, headerTintColor: Colors.text.primary, contentStyle: { backgroundColor: Colors.bg.primary } }} />
         <Stack.Screen name="rating-history" options={{ headerShown: true, title: 'Rating 历史', headerStyle: { backgroundColor: Colors.bg.primary }, headerTintColor: Colors.text.primary, contentStyle: { backgroundColor: Colors.bg.primary } }} />
         <Stack.Screen
           name="snapshots"

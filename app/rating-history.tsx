@@ -1,11 +1,11 @@
 /**
- * Rating 历史（v1.18.0）：折线图 + 统计 + 最近记录。
- * 从本版本开始记录（每次成绩同步成功一个点），不补历史；上线初期只有 1 个点是正常的。
+ * Rating 历史（v1.18.0）：折线图 + 统计 + 最近记录。每次成绩同步成功记一个点。
+ * v1.20.0：可从本机快照补录以往数据；点曲线或某条记录打开当时的 B50（历史 B50 页）。
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Stack } from 'expo-router';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Stack, router } from 'expo-router';
 import { Colors } from '../src/constants';
 import { RatingHistoryChart } from '../src/components/RatingHistoryChart';
 import { useRatingHistoryStore } from '../src/store/rating-history-store';
@@ -19,6 +19,9 @@ import {
 import { ShareCardOverlay } from '../src/components/ShareCardOverlay';
 import { renderRatingHistoryShareCard, shareCardFileName } from '../src/data/share-card';
 import { useScoreStore } from '../src/store';
+import { useB50HistoryStore } from '../src/store/b50-history-store';
+import { runSnapshotBackfill } from '../src/store/snapshot-backfill-runner';
+import type { RatingHistoryPoint } from '../src/data/rating-history';
 
 const RANGE_OPTIONS: ReadonlyArray<readonly [RatingHistoryRange, string]> = [['30d', '近 30 天'], ['90d', '近 90 天'], ['all', '全部']];
 
@@ -49,6 +52,43 @@ export default function RatingHistoryPage() {
   }, [loaded, load]);
 
   const stats = useMemo(() => computeRatingHistoryStats(points), [points]);
+
+  // v1.20.0：历史 B50 与快照补录。
+  const b50Items = useB50HistoryStore(state => state.items);
+  const b50Loaded = useB50HistoryStore(state => state.loaded);
+  const loadB50 = useB50HistoryStore(state => state.load);
+  const snapshotCount = useScoreStore(state => state.snapshots.length);
+  const [backfilling, setBackfilling] = useState(false);
+  const [backfillMessage, setBackfillMessage] = useState<string | null>(null);
+  useEffect(() => {
+    if (!b50Loaded) void loadB50();
+  }, [b50Loaded, loadB50]);
+
+  /** 打开某个时刻的 B50：取不晚于该时刻的最近一份（相同 B50 不重复存，所以取「当时有效」的那份）。 */
+  const openB50At = (point: RatingHistoryPoint) => {
+    if (b50Items.length === 0) {
+      setBackfillMessage('还没有历史 B50。可以先点「从快照补录」，或同步一次成绩。');
+      return;
+    }
+    const at = Date.parse(point.at);
+    const match = b50Items.find(item => Date.parse(item.at) <= at) ?? b50Items[b50Items.length - 1];
+    router.push({ pathname: '/b50-history' as any, params: { id: match.id } });
+  };
+
+  const handleBackfill = async () => {
+    setBackfilling(true);
+    setBackfillMessage(null);
+    try {
+      const result = await runSnapshotBackfill();
+      setBackfillMessage(result.snapshots === 0
+        ? '本机还没有快照，无法补录。'
+        : `已读取 ${result.snapshots} 份快照：补录 Rating 记录 ${result.ratingPoints} 个、历史 B50 ${result.b50Records} 份${result.ratingPoints + result.b50Records === 0 ? '（都已记录过）' : ''}。`);
+    } catch (error: any) {
+      setBackfillMessage(`补录失败：${error?.message || '未知错误'}`);
+    } finally {
+      setBackfilling(false);
+    }
+  };
   const recent = useMemo(() => points.slice(-10).reverse(), [points]);
 
   // v1.19.0：分享图。数据为空不显示分享入口；点太少只显示当前 Rating；图片失败给文字版。
@@ -85,7 +125,8 @@ export default function RatingHistoryPage() {
         </View>
 
         <View style={styles.card}>
-          <RatingHistoryChart points={points} />
+          <RatingHistoryChart points={points} onSelectPoint={openB50At} />
+          {points.length > 0 && <Text style={styles.hint}>点曲线查看当时的 B50</Text>}
           {points.length === 1 && (
             <Text style={styles.hint}>已开始记录。下次同步成绩后会连成曲线。</Text>
           )}
@@ -111,7 +152,7 @@ export default function RatingHistoryPage() {
               const previous = recent[index + 1];
               const delta = previous ? point.totalRating - previous.totalRating : null;
               return (
-                <View key={point.at} style={styles.tableRow}>
+                <Pressable key={point.at} style={styles.tableRow} onPress={() => openB50At(point)}>
                   <Text style={styles.cellTime}>{formatTime(point.at)}</Text>
                   <Text style={styles.cellNum}>
                     {point.totalRating}
@@ -121,12 +162,27 @@ export default function RatingHistoryPage() {
                   </Text>
                   <Text style={styles.cellNum}>{point.b50Rating}</Text>
                   <Text style={styles.cellNum}>{point.songCount}</Text>
-                </View>
+                </Pressable>
               );
             })}
           </View>
         )}
-        <Text style={styles.note}>每次成功同步 Diving-Fish 成绩记录一个点；同一天 Rating 没变不重复记录。Rating 为 Diving-Fish 账号 Rating，B50 为本机按同口径计算的结果。</Text>
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>历史 B50 与补录</Text>
+          <Text style={styles.noteInline}>
+            已保存历史 B50 {b50Items.length} 份。Diving-Fish 成绩不带游玩日期，以往数据只能从本机快照补录（当前 {snapshotCount} 份快照）；已记录过的时刻不会重复补。
+          </Text>
+          <View style={styles.buttonRow}>
+            <Pressable style={styles.outlineButton} onPress={() => router.push('/b50-history' as any)} disabled={b50Items.length === 0}>
+              <Text style={[styles.outlineButtonText, b50Items.length === 0 && styles.disabledText]}>查看历史 B50</Text>
+            </Pressable>
+            <Pressable style={styles.outlineButton} onPress={() => void handleBackfill()} disabled={backfilling}>
+              {backfilling ? <ActivityIndicator size="small" color={Colors.accent.secondary} /> : <Text style={styles.outlineButtonText}>从快照补录</Text>}
+            </Pressable>
+          </View>
+          {!!backfillMessage && <Text style={styles.noteInline}>{backfillMessage}</Text>}
+        </View>
+        <Text style={styles.note}>每次成功同步 Diving-Fish 成绩记录一个点；同一天 Rating 没变不重复记录。Rating 为 Diving-Fish 账号 Rating，B50 为本机按同口径计算的结果。从快照补录的 B50 按当前曲库重算。</Text>
       </ScrollView>
       {shareVisible && shareData && (
         <View style={styles.shareLayer}>
@@ -188,4 +244,9 @@ const styles = StyleSheet.create({
   cellTime: { flex: 1.3, fontSize: 12, color: Colors.text.secondary },
   cellNum: { flex: 1, fontSize: 12, fontWeight: '700', color: Colors.text.primary, textAlign: 'right' },
   note: { fontSize: 10, lineHeight: 16, color: Colors.text.muted, paddingHorizontal: 4 },
+  noteInline: { fontSize: 11, lineHeight: 17, color: Colors.text.secondary },
+  buttonRow: { flexDirection: 'row', gap: 8 },
+  outlineButton: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 34, borderRadius: 9, borderWidth: 1, borderColor: Colors.accent.secondary },
+  outlineButtonText: { fontSize: 12, fontWeight: '700', color: Colors.accent.secondary },
+  disabledText: { color: Colors.text.muted },
 });

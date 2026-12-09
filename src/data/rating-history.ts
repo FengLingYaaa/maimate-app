@@ -1,7 +1,9 @@
 /**
- * Rating 历史（v1.18.0）：从本版本开始记录，不补历史。纯函数，node 回归脚本可直接运行。
+ * Rating 历史（v1.18.0）：纯函数，node 回归脚本可直接运行。
  *
  * - 记录时机：每次 Diving-Fish 成绩同步成功（同一时刻也会保存快照）；同步失败不记。
+ * - v1.20.0 补录：Diving-Fish 成绩不带游玩日期，无法从服务器补历史；改为用本机已有快照补录
+ *   （每份快照 = 一次同步时的完整成绩），见 mergeBackfillPoints 与 store/backfill.ts。
  * - 去重：当天（本机时区）已记过且总 Rating 没变 → 不记。
  * - 存储：AsyncStorage `maimate.rating-history.v1`，格式 { points, updatedAt }。
  */
@@ -73,6 +75,39 @@ export function appendRatingPoint(history: RatingHistoryFile, next: RatingHistor
     .sort((left, right) => Date.parse(left.at) - Date.parse(right.at))
     .slice(-RATING_HISTORY_MAX_POINTS);
   return { points, updatedAt: next.at };
+}
+
+function localDayOf(iso: string): string {
+  return localDayKey(iso);
+}
+
+/**
+ * v1.20.0：把从快照补录的点合并进已有历史。
+ * - 已有同一时刻（at 相同）的点 → 跳过，不覆盖已有点；
+ * - 与 shouldRecordPoint 同口径：同一天里紧邻的上一个点 Rating 相同 → 跳过；
+ * - 超过上限时保留最新的点。返回合并结果与实际补进的点数。
+ */
+export function mergeBackfillPoints(
+  existing: RatingHistoryPoint[],
+  candidates: RatingHistoryPoint[],
+  limit: number = RATING_HISTORY_MAX_POINTS,
+): { points: RatingHistoryPoint[]; added: number } {
+  const merged = [...existing].sort((left, right) => Date.parse(left.at) - Date.parse(right.at));
+  const existingAt = new Set(merged.map(point => Date.parse(point.at)));
+  let added = 0;
+  const sortedCandidates = candidates.filter(isValidPoint).sort((left, right) => Date.parse(left.at) - Date.parse(right.at));
+  for (const candidate of sortedCandidates) {
+    const at = Date.parse(candidate.at);
+    if (existingAt.has(at)) continue;
+    let insertAt = merged.length;
+    while (insertAt > 0 && Date.parse(merged[insertAt - 1].at) > at) insertAt -= 1;
+    const previous = merged[insertAt - 1];
+    if (previous && localDayOf(previous.at) === localDayOf(candidate.at) && previous.totalRating === candidate.totalRating) continue;
+    merged.splice(insertAt, 0, candidate);
+    existingAt.add(at);
+    added += 1;
+  }
+  return { points: merged.slice(-limit), added };
 }
 
 export interface RatingHistoryStats {

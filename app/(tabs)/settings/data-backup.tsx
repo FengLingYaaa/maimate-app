@@ -17,6 +17,7 @@ function summaryLine(summary: BackupSummary): string {
       : `Rating 历史 ${summary.ratingHistoryPoints} 条`,
   ];
   if (summary.customAliases !== null && summary.customAliases !== undefined) parts.push(`自定义别名 ${summary.customAliases} 条`);
+  if (summary.b50History !== null && summary.b50History !== undefined) parts.push(`历史 B50 ${summary.b50History} 份`);
   const warnings = summary.warnings && summary.warnings.length > 0 ? `\n⚠ ${summary.warnings.join('；')}` : '';
   return `${parts.join(' · ')}${warnings}`;
 }

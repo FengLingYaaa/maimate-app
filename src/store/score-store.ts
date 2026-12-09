@@ -20,6 +20,7 @@ import { getSnapshotRepository } from '../data/snapshot-fs';
 import type { SnapshotMeta } from '../data/snapshot-codec';
 import { computeB50 } from '../data/b50';
 import { useRatingHistoryStore } from './rating-history-store';
+import { useB50HistoryStore } from './b50-history-store';
 import { SYNC_REPORT_STORAGE_KEY, buildSyncReport, parseSyncReport, type SyncReport } from '../data/sync-report';
 
 interface StoredScorePayload {
@@ -260,6 +261,12 @@ export const useScoreStore = create<ScoreStore>((set, get) => ({
         });
       } catch {
         // 历史记录只是附加信息，失败时静默跳过。
+      }
+      // v1.20.0：同时保存这次的 B50（与上一份相同不重复存）。
+      try {
+        await useB50HistoryStore.getState().recordSync(useMusicStore.getState().rawData, result.scores, syncedAt, result.serverRating);
+      } catch {
+        // B50 历史只是附加信息。
       }
       // v1.16.2：同步后把「新达标」的计划条目沉底（设置可关）。
       // 判定：计划条目设了目标分，且该谱面成绩从 <目标 变为 ≥目标。

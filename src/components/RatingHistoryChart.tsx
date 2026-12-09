@@ -4,7 +4,7 @@
  */
 
 import React, { useState } from 'react';
-import { StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop, Text as SvgText } from 'react-native-svg';
 import { Colors } from '../constants';
 import type { RatingHistoryPoint } from '../data/rating-history';
@@ -34,7 +34,13 @@ function niceRange(min: number, max: number): { low: number; high: number; step:
 /**
  * v1.19.0：fixedWidth 用于分享卡——首帧即按固定宽度绘制（不等 onLayout），截图时曲线一定已经画好。
  */
-export function RatingHistoryChart({ points, fixedWidth, height = HEIGHT }: { points: RatingHistoryPoint[]; fixedWidth?: number; height?: number }) {
+export function RatingHistoryChart({ points, fixedWidth, height = HEIGHT, onSelectPoint }: {
+  points: RatingHistoryPoint[];
+  fixedWidth?: number;
+  height?: number;
+  /** v1.20.0：点按曲线时选中横向最近的点（用于打开当时的 B50）。 */
+  onSelectPoint?: (point: RatingHistoryPoint) => void;
+}) {
   const [measuredWidth, setWidth] = useState(0);
   const width = fixedWidth ?? measuredWidth;
   const onLayout = (event: LayoutChangeEvent) => { if (fixedWidth === undefined) setWidth(event.nativeEvent.layout.width); };
@@ -70,8 +76,18 @@ export function RatingHistoryChart({ points, fixedWidth, height = HEIGHT }: { po
   const last = coords[coords.length - 1];
   const lastRating = ratings[ratings.length - 1];
 
+  const handlePress = (event: GestureResponderEvent) => {
+    if (!onSelectPoint || coords.length === 0) return;
+    const touchX = event.nativeEvent.locationX;
+    let nearest = 0;
+    for (let index = 1; index < coords.length; index += 1) {
+      if (Math.abs(coords[index].x - touchX) < Math.abs(coords[nearest].x - touchX)) nearest = index;
+    }
+    onSelectPoint(points[nearest]);
+  };
+
   return (
-    <View onLayout={onLayout} style={{ height: HEIGHT_ }}>
+    <Pressable onLayout={onLayout} style={{ height: HEIGHT_ }} onPress={handlePress} disabled={!onSelectPoint} accessibilityHint={onSelectPoint ? '点按曲线查看当时的 B50' : undefined}>
       {width > 0 && (
         <Svg width={width} height={HEIGHT_}>
           <Defs>
@@ -123,7 +139,7 @@ export function RatingHistoryChart({ points, fixedWidth, height = HEIGHT }: { po
           ))}
         </Svg>
       )}
-    </View>
+    </Pressable>
   );
 }
 
