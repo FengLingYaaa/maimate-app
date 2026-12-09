@@ -28,9 +28,12 @@ import { openMusicPlatformSearch } from '../../src/data/external-links';
 import { getMusicPlatformSearchText, MUSIC_PLATFORM_LABELS } from '../../src/data/music-platforms';
 import { getSongAliasEntries } from '../../src/data/song-aliases';
 import { addCustomAlias, checkCustomAlias, removeCustomAlias } from '../../src/data/custom-aliases';
+import { fitAliasFirstLine } from '../../src/data/alias-line';
 import type { ChartData, DetailBoardId, MusicPlatform } from '../../src/data/types';
 
-const ALIAS_PREVIEW_COUNT = 12;
+/** 首次测量完成前的临时显示个数（测量通常在一帧内完成）。 */
+const ALIAS_PREVIEW_COUNT = 6;
+const ALIAS_CHIP_GAP = 6;
 
 export default function SongDetail() {
   const { id, type, difficultyIndex, source } = useLocalSearchParams<{ id: string; type?: 'SD' | 'DX'; difficultyIndex?: string; source?: string }>();
@@ -151,6 +154,20 @@ export default function SongDetail() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [music, sameTitleSongs, aliasRevision]);
   const customAliasCount = aliases.filter(alias => alias.source === 'custom').length;
+
+  // v1.20.0：别名默认只显示一行——隐藏层测量每个 chip 的宽度，算出第一行能放几个。
+  const [aliasRowWidth, setAliasRowWidth] = useState(0);
+  const [aliasChipWidths, setAliasChipWidths] = useState<Record<string, number>>({});
+  const [aliasMoreWidth, setAliasMoreWidth] = useState(0);
+  const aliasKeys = useMemo(() => aliases.map(alias => `${alias.source}:${alias.text}`), [aliases]);
+  const aliasMoreLabel = `展开 · 共 ${aliases.length} 个`;
+  const aliasFirstLineCount = useMemo(() => {
+    const widths = aliasKeys.map(key => aliasChipWidths[key]);
+    if (aliasRowWidth <= 0 || aliasMoreWidth <= 0 || widths.some(width => width === undefined)) return Math.min(ALIAS_PREVIEW_COUNT, aliases.length);
+    return fitAliasFirstLine(widths as number[], aliasRowWidth, ALIAS_CHIP_GAP, aliasMoreWidth);
+  }, [aliasKeys, aliasChipWidths, aliasRowWidth, aliasMoreWidth, aliases.length]);
+  const aliasNeedsToggle = aliasFirstLineCount < aliases.length;
+  const visibleAliases = aliasesExpanded || !aliasNeedsToggle ? aliases : aliases.slice(0, aliasFirstLineCount);
 
   /** 自定义别名按 songId 保存；同名的 SD/DX 两条记录一起写，保证两种谱面都能搜到。 */
   const saveCustomAlias = useCallback(async (text: string) => {
@@ -319,8 +336,30 @@ export default function SongDetail() {
           )}
           {!!aliasMessage && <Text style={styles.aliasMessage}>{aliasMessage}</Text>}
           {aliases.length > 0 ? (
-            <View style={styles.aliasChipRow}>
-              {(aliasesExpanded ? aliases : aliases.slice(0, ALIAS_PREVIEW_COUNT)).map(alias => (
+            <View style={styles.aliasChipRow} onLayout={event => setAliasRowWidth(event.nativeEvent.layout.width)}>
+              {/* 隐藏的测量层：与可见 chip 同样式，只用于取宽度 */}
+              <View style={styles.aliasMeasureLayer} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                {aliases.map((alias, index) => (
+                  <View
+                    key={aliasKeys[index]}
+                    style={[styles.aliasChip, alias.source === 'custom' && styles.aliasChipCustom]}
+                    onLayout={event => {
+                      const width = event.nativeEvent.layout.width;
+                      const key = aliasKeys[index];
+                      setAliasChipWidths(previous => (previous[key] === width ? previous : { ...previous, [key]: width }));
+                    }}
+                  >
+                    <Text style={styles.aliasChipText} numberOfLines={1}>
+                      {alias.source === 'custom' && <Text style={styles.aliasCustomTag}>自定义 </Text>}
+                      {alias.text}
+                    </Text>
+                  </View>
+                ))}
+                <View style={styles.aliasMoreChip} onLayout={event => setAliasMoreWidth(event.nativeEvent.layout.width)}>
+                  <Text style={styles.aliasMoreText}>{aliasMoreLabel}</Text>
+                </View>
+              </View>
+              {visibleAliases.map(alias => (
                 <Pressable
                   key={`${alias.source}:${alias.text}`}
                   style={({ pressed }) => [styles.aliasChip, alias.source === 'custom' && styles.aliasChipCustom, pressed && styles.aliasChipPressed]}
@@ -335,9 +374,9 @@ export default function SongDetail() {
                   </Text>
                 </Pressable>
               ))}
-              {aliases.length > ALIAS_PREVIEW_COUNT && (
-                <Pressable style={styles.aliasMoreChip} onPress={() => setAliasesExpanded(value => !value)}>
-                  <Text style={styles.aliasMoreText}>{aliasesExpanded ? '收起' : `全部 ${aliases.length} 个`}</Text>
+              {aliasNeedsToggle && (
+                <Pressable style={styles.aliasMoreChip} onPress={() => setAliasesExpanded(value => !value)} accessibilityRole="button">
+                  <Text style={styles.aliasMoreText}>{aliasesExpanded ? '收起' : aliasMoreLabel}</Text>
                 </Pressable>
               )}
             </View>
@@ -685,7 +724,17 @@ const styles = StyleSheet.create({
   aliasChipRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 6,
+    gap: ALIAS_CHIP_GAP,
+  },
+  aliasMeasureLayer: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: ALIAS_CHIP_GAP,
+    opacity: 0,
   },
   aliasChip: {
     maxWidth: '100%',
