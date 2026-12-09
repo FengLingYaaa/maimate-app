@@ -6,11 +6,11 @@ MaiMate 是为 MaimaiDX（舞萌 DX）玩家准备的 Android 辅助应用，帮
 
 ## 下载
 
-**最新正式发布：v1.19.0 · Android arm64 内测 APK**
+**最新正式发布：v1.20.0 · Android arm64 内测 APK**
 
 - [下载 MaiMate-latest.apk](https://github.com/FengLingYaaa/maimate-app/releases/latest/download/MaiMate-latest.apk)
-- [下载 v1.19.0 版本化 APK](https://github.com/FengLingYaaa/maimate-app/releases/download/v1.19.0/MaiMate-v1.19.0.apk)
-- [查看 v1.19.0 Release 说明](https://github.com/FengLingYaaa/maimate-app/releases/tag/v1.19.0)
+- [下载 v1.20.0 版本化 APK](https://github.com/FengLingYaaa/maimate-app/releases/download/v1.20.0/MaiMate-v1.20.0.apk)
+- [查看 v1.20.0 Release 说明](https://github.com/FengLingYaaa/maimate-app/releases/tag/v1.20.0)
 - [查看全部 GitHub Releases](https://github.com/FengLingYaaa/maimate-app/releases)
 
 APK 为 arm64-v8a 构建，面向常见的现代 Android 设备。当前发布包使用 debug 签名，适用于内测；Android 安装时如出现系统确认，请按设备提示操作。

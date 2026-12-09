@@ -13,15 +13,16 @@ for (const asset of ['index.html', 'changelog.html', 'icon.png', '_worker.js']) 
 
 const homeHtml = readFileSync(join(deployDirectory, 'index.html'), 'utf8');
 const changelogHtml = readFileSync(join(deployDirectory, 'changelog.html'), 'utf8');
-assert.match(homeHtml, /下载 MaiMate v1\.19\.0/);
-assert.match(homeHtml, /MaiMate-v1\.19\.0\.apk/);
-assert.match(homeHtml, /v1\.19\.0/);
+assert.match(homeHtml, /下载 MaiMate v1\.20\.0/);
+assert.match(homeHtml, /MaiMate-v1\.20\.0\.apk/);
+assert.match(homeHtml, /v1\.20\.0/);
 assert.doesNotMatch(homeHtml, /当前正式 APK 仍为 v1\.17\.2/);
 // deploy-landing.yml 在部署时把这个占位替换为「版本 · 提交 · 时间」，占位缺失会让线上验收失败。
 assert.equal(homeHtml.split('<span data-deploy-info>手动部署</span>').length, 2, 'landing home keeps exactly one deploy-info placeholder');
 const loggedVersions = changelogHtml.split('class="version">').slice(1).map(entry => entry.split('</span>')[0]);
 assert.ok(loggedVersions.length >= 30, 'the historical changelog includes versioned entries back to the alpha builds');
-assert.equal(loggedVersions[0], 'v1.19.0');
+assert.equal(loggedVersions[0], 'v1.20.0');
+assert.ok(loggedVersions.some(version => version === 'v1.19.0'));
 assert.ok(loggedVersions.some(version => version === 'v1.17.3'));
 assert.match(loggedVersions.at(-1), /v0\.1\.0-alpha/);
 assert.ok(loggedVersions.some(version => version === 'v1.17.2'));

@@ -38,6 +38,18 @@
     <p class="intro">这里记录 MaiMate 的主要版本变化。应用内也会在新版本首次启动时展示当版摘要。</p>
 
     <article class="entry">
+      <div class="entry-head"><span class="version">v1.20.0</span><span class="date">2026-12-09</span></div>
+      <ul>
+        <li>修复拍照识别：新加入的图片识别结果不再丢失，过滤成绩界面标签，单图匹配约 1 秒降到 40 毫秒。</li>
+        <li>快照改为文件存储（精简 + 增量），默认保留 500 份，旧数据启动时自动迁移，设置页显示占用；备份包含全部快照。</li>
+        <li>新增历史 B50：每次同步自动保存，可回看任意一次并对比两天的变化；Rating 曲线点可打开当时的 B50。</li>
+        <li>可从本机快照补录 Rating 历史与历史 B50（不覆盖已有记录）。</li>
+        <li>战报改为展示 B50 提升（计数、分享选项与分享图同步），去掉服务器单曲 RA。</li>
+        <li>快照页确认弹窗改为应用内样式；歌曲详情页别名默认一行，可展开全部。</li>
+      </ul>
+    </article>
+
+    <article class="entry">
       <div class="entry-head"><span class="version">v1.19.0</span><span class="date">2026-11-09</span></div>
       <ul>
         <li>曲库与计划页支持别名搜索（内置 Yuzu 别名并可在线更新），歌曲详情页可添加自己的叫法，长按删除。</li>

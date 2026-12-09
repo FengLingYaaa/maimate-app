@@ -2,8 +2,8 @@
 
 > 文档性质：项目事实基线、产品设计、工程约束和持续变更记录。
 > 最后更新：2026-12-09
-> 当前版本：`v1.19.0`
-> 当前状态：v1.19.0（commit `6fce72b`，tag `v1.19.0`）已于 2026-11-09 由 GitHub Actions 发布为 GitHub Release（Latest，4 个资产）。2026-12-09 补齐 README、AGENTS.md、本设计案和官网静态素材到 v1.19.0；官网 Cloudflare Pages 正式站仍显示 v1.17.3（`/MaiMate-latest.apk` 跟随 latest Release，已指向 v1.19.0 资产），需重新部署 `.landing-deploy/`。Android 真机验收仍未执行。
+> 当前版本：`v1.20.0`
+> 当前状态：v1.20.0（versionCode 41）于 2026-12-09 推送到 main 并打 tag `v1.20.0` 触发 GitHub Actions 云构建；包含第二十轮修复（OCR、快照文件存储、历史 B50 与补录、AppDialog、战报 B50 提升、别名一行）。Release 发布后由 deploy-landing.yml 自动部署官网。Android 真机验收由用户进行中。
 > GitHub：<https://github.com/FengLingYaaa/maimate-app>
 
 这份文档的目标不是只描述“理想中的产品”，而是让人类或新对话中的智能体能够回答：
@@ -96,19 +96,19 @@ MaiMate 是一款面向 MaimaiDX（舞萌DX）街机玩家的手机辅助 App：
 |---|---|
 | App 仓库 | `FengLingYaaa/maimate-app` |
 | 当前分支 | `main` |
-| 当前提交 | `6fce72b`（v1.19.0）；之后的文档同步改动见变更记录 |
-| 当前标签 | `v1.19.0` 已发布（GitHub Release Latest）；v1.18.0 为内部开发版本号，未单独打 tag/发布，其内容并入 v1.19.0 |
+| 当前提交 | v1.20.0 版本提交（tag `v1.20.0`）；之前为 `3eefca8`（自动部署官网） |
+| 当前标签 | `v1.20.0`（2026-12-09 打标触发云构建）；上一正式版 `v1.19.0`；v1.18.0 为内部开发版本号，内容并入 v1.19.0 |
 | Android applicationId | `cc.flya.maimate` |
-| App 版本 | `1.19.0`（Android versionCode `40`） |
+| App 版本 | `1.20.0`（Android versionCode `41`） |
 | 下载站 | <https://maimate.flya.ccwu.cc/>（Cloudflare Pages 直传项目 `maimate-landing`） |
 | 稳定 APK 地址 | <https://maimate.flya.ccwu.cc/MaiMate-latest.apk> |
 | APK 来源 | GitHub Release 资产 `MaiMate-latest.apk`；v1.7.0 起 Pages `_worker.js` 改为代理 `releases/latest/download/MaiMate-latest.apk`（自动跟随最新 Release） |
 | 最新 Release APK SHA-256（v1.15.1） | `75c1debd58af7b7401da72d9264eb2387e834527b044f680b5e06dc88a16c89c`（CI「Print APK checksum」步骤输出） |
 | 最新 Release APK 大小 | 62,552,316 bytes（59.6 MB） |
-| 下载站同步状态 | 2026-12-09：`.landing-deploy/` 已更新到 v1.19.0 但尚未执行 Cloudflare 部署；正式站文案仍为 v1.17.3（v1.17.3 部署 ID `25baee57`） |
-| 下载站同步状态 | 已部署：v1.15.0 SHA/大小已回填并经 wrangler 部署 Pages，线上校验落地页与 `/MaiMate-latest.apk` |
-| 下载站同步状态 | 已部署：v1.14.0 SHA/大小已回填并经 wrangler 部署 Pages，线上校验落地页与 `/MaiMate-latest.apk` |
-| 下载站同步状态 | 已部署：v1.11.0 SHA/大小已回填并经 wrangler 部署 Pages，线上校验落地页与 `/MaiMate-latest.apk` |
+| 下载站同步状态 | 2026-12-09：`3eefca8` 起由 `deploy-landing.yml` 在 Release 成功后自动部署；`.landing-deploy/` 已更新到 v1.20.0，等待本次构建完成后自动上线 |
+| 下载站同步状态 | 2026-12-09：`3eefca8` 起由 `deploy-landing.yml` 在 Release 成功后自动部署；`.landing-deploy/` 已更新到 v1.20.0，等待本次构建完成后自动上线 |
+| 下载站同步状态 | 2026-12-09：`3eefca8` 起由 `deploy-landing.yml` 在 Release 成功后自动部署；`.landing-deploy/` 已更新到 v1.20.0，等待本次构建完成后自动上线 |
+| 下载站同步状态 | 2026-12-09：`3eefca8` 起由 `deploy-landing.yml` 在 Release 成功后自动部署；`.landing-deploy/` 已更新到 v1.20.0，等待本次构建完成后自动上线 |
 | APK 构建方式 | GitHub Actions 云构建：先跑 lint/route/feature/phase/rating 回归、Expo Doctor 和 Android export 门禁，再出 arm64-v8a debug keystore 内测包 |
 
 当前 App Git 仓库在第三阶段提交之后应保持干净；设计文档本身位于仓库外的工作区镜像和 App 仓库内的文档副本中，更新文档会让 App 仓库产生文档变更，这是预期行为。
@@ -1187,3 +1187,5 @@ https://maimate.flya.ccwu.cc/MaiMate-latest.apk
 - 验证证据：`npm run lint`、全部 19 个 `test:*`、`git diff --check` 通过；`npx expo export --platform android` 在本沙箱完成 Metro 打包（1992 个模块，无模块解析或语法错误），最后一步 Hermes 字节码因 hermesc 是 x86-64 二进制、沙箱为 aarch64 而无法运行（环境限制，与本轮改动无关，CI 上会完整执行）。未做 Android 真机验证（文件存储、迁移、弹窗、别名测量都需要真机确认）。
 - 状态：本地提交，未推送，未改版本号。
 - 下一步：用户确认后推送；建议版本 v1.20.0（versionCode 41），bump 与 changelog、打 tag 需另行确认。
+
+- 2026-12-09 发版 v1.20.0（用户确认推送、版本号与打 tag）：版本升至 `1.20.0`（versionCode `41`）；`src/data/changelog.ts` 顶部新增 v1.20.0 条目并保留最近 5 个版本；`.landing-deploy/index.html`、`changelog.html` 与 `scripts/landing-worker-check.mjs` 断言更新到 v1.20.0；README 下载链接更新；本设计案头部与 §3.1 事实表更新。推送 `0edf1af`…本提交到 main，并打轻量 tag `v1.20.0` 触发 Build Android APK。真机验收由用户进行。
