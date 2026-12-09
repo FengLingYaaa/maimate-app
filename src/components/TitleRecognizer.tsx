@@ -14,6 +14,7 @@ import {
   type MatchConfidence,
   type TitleMatch,
 } from '../data/title-search';
+import { appendPendingImages, applyImageMatches, describeOcrProgress } from '../data/ocr-session';
 import { usePlanStore } from '../store';
 import type { MusicData } from '../data/types';
 
@@ -51,6 +52,9 @@ export function TitleRecognizer({ visible, rawData, onClose, onOpenSong }: Props
   // v1.16.7：OCR 原始文字默认折叠，点击展开（减少渲染开销与视觉噪音）。
   const [ocrExpanded, setOcrExpanded] = useState(false);
   const preserveResultsOnClose = useRef(false);
+  // v1.20.0：识别期间被删除的图，以及会话代号（清空/关闭 +1），用于丢弃迟到结果。
+  const removedUris = useRef(new Set<string>());
+  const sessionGeneration = useRef(0);
   const addEntry = usePlanStore(s => s.addEntry);
   const isInPlan = usePlanStore(s => s.isInPlan);
   const planLoaded = usePlanStore(s => s.loaded);
@@ -102,16 +106,15 @@ export function TitleRecognizer({ visible, rawData, onClose, onOpenSong }: Props
     });
   }, []);
 
-  const applyImageResult = useCallback((result: ImageTextResult) => {
+  const applyImageResult = useCallback((result: ImageTextResult, startedGeneration: number) => {
     const matches = matchSongTitlesForImage(rawData, result.text);
-    setPerImageMatches(previous => {
-      // v1.16.8：在途竞态守卫——图片在识别期间被删除时丢弃迟到结果。
-      if (!imageUris.includes(result.uri)) return previous;
-      const next = new Map(previous);
-      next.set(result.uri, matches);
-      return next;
-    });
-  }, [imageUris, rawData]);
+    // v1.20.0：守卫只丢弃识别期间被删除、或会话已清空/关闭的图（旧守卫读闭包里的旧 imageUris，新图结果全被丢弃）。
+    setPerImageMatches(previous => applyImageMatches(previous, result.uri, matches, {
+      removed: removedUris.current,
+      startedGeneration,
+      currentGeneration: sessionGeneration.current,
+    }));
+  }, [rawData]);
 
   const recognizeUris = useCallback(async (uris: string[]) => {
     const existingUris = new Set(imageTexts.map(item => item.uri));
@@ -122,11 +125,19 @@ export function TitleRecognizer({ visible, rawData, onClose, onOpenSong }: Props
     }
 
     setWorking(true);
+    const startedGeneration = sessionGeneration.current;
+    for (const uri of newUris) removedUris.current.delete(uri);
+    // v1.20.0：先显示缩略图，再逐张识别。
+    setImageUris(current => appendPendingImages(current, newUris, MAX_IMAGES));
     const nextResults = [...imageTexts];
+    const total = imageTexts.length + newUris.length;
+    const yieldToUi = () => new Promise<void>(resolve => setTimeout(resolve, 0));
     try {
       for (let index = 0; index < newUris.length; index += 1) {
         const uri = newUris[index];
-        setStatus(`正在识别+匹配 第 ${imageTexts.length + index + 1} / ${imageTexts.length + newUris.length} 张图片…`);
+        if (sessionGeneration.current !== startedGeneration) return;
+        if (removedUris.current.has(uri)) continue;
+        setStatus(describeOcrProgress('recognizing', imageTexts.length + index + 1, total));
         const recognizedParts: string[] = [];
         for (const script of [TextRecognitionScript.JAPANESE, TextRecognitionScript.CHINESE, TextRecognitionScript.LATIN]) {
           try {
@@ -136,14 +147,19 @@ export function TitleRecognizer({ visible, rawData, onClose, onOpenSong }: Props
             // Optional language models may be unavailable on a device.
           }
         }
+        if (sessionGeneration.current !== startedGeneration) return;
+        if (removedUris.current.has(uri)) continue;
         const result: ImageTextResult = { uri, text: [...new Set(recognizedParts)].join('\n') };
         nextResults.push(result);
-        // v1.16.7：逐图即时匹配（单图，几十毫秒），完成后该图候选立即可见。
-        applyImageResult(result);
-        setImageUris(current => (current.includes(uri) ? current : [...current, uri]));
+        setStatus(describeOcrProgress('matching', imageTexts.length + index + 1, total));
+        await yieldToUi();
+        // v1.16.7：逐图即时匹配，完成后该图候选立即可见。
+        applyImageResult(result, startedGeneration);
       }
-      setImageTexts(nextResults);
-      setStatus(`已识别 ${nextResults.length} 张图片`);
+      if (sessionGeneration.current !== startedGeneration) return;
+      const kept = nextResults.filter(item => !removedUris.current.has(item.uri));
+      setImageTexts(kept);
+      setStatus(`已识别 ${kept.length} 张图片`);
     } catch (error: any) {
       setStatus(`识别失败：${error?.message || '未知错误'}`);
     } finally {
@@ -171,6 +187,8 @@ export function TitleRecognizer({ visible, rawData, onClose, onOpenSong }: Props
         preserveResultsOnClose.current = false;
         return;
       }
+      sessionGeneration.current += 1;
+      removedUris.current = new Set();
       setImageUris([]);
       setImageTexts([]);
       setPerImageMatches(new Map());
@@ -235,6 +253,7 @@ export function TitleRecognizer({ visible, rawData, onClose, onOpenSong }: Props
 
   /** v1.16.7：删图 = 删该图候选 + 重新合并（无全量重扫，卡顿根因移除）。 */
   const removeImage = (uri: string) => {
+    removedUris.current.add(uri);
     setImageUris(previous => previous.filter(item => item !== uri));
     setImageTexts(previous => previous.filter(item => item.uri !== uri));
     setPerImageMatches(previous => {
@@ -250,6 +269,8 @@ export function TitleRecognizer({ visible, rawData, onClose, onOpenSong }: Props
   };
 
   const clearImages = () => {
+    sessionGeneration.current += 1;
+    removedUris.current = new Set();
     setImageUris([]);
     setImageTexts([]);
     setPerImageMatches(new Map());
