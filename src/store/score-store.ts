@@ -15,7 +15,9 @@ import { useSettingsStore } from './settings-store';
 import { useMusicStore } from './music-store';
 import { usePlanStore } from './plan-store';
 import { findNewlyAchievedPlanEntryIds } from '../data/plan-auto-sink';
-import { normalizeSnapshotLimit } from '../data/settings-defaults';
+import { SNAPSHOT_LIMIT_MAX, normalizeSnapshotLimit } from '../data/settings-defaults';
+import { getSnapshotRepository } from '../data/snapshot-fs';
+import type { SnapshotMeta } from '../data/snapshot-codec';
 import { computeB50 } from '../data/b50';
 import { useRatingHistoryStore } from './rating-history-store';
 import { SYNC_REPORT_STORAGE_KEY, buildSyncReport, parseSyncReport, type SyncReport } from '../data/sync-report';
@@ -30,7 +32,12 @@ interface ScoreStore {
   scores: PlayerScore[];
   profile: PlayerProfile | null;
   sync: ScoreSyncState;
-  snapshots: ScoreSnapshot[];
+  /** v1.20.0：只保留快照元数据（新 → 旧）；完整成绩用 loadSnapshot 按需读取。 */
+  snapshots: SnapshotMeta[];
+  /** v1.20.0：快照文件总占用（字节）。 */
+  snapshotBytes: number;
+  /** v1.20.0：快照存储读写出错时的提示（不影响成绩同步）。 */
+  snapshotError: string | null;
   changes: ScoreChange[];
   loaded: boolean;
   tokenConfigured: boolean;
@@ -41,6 +48,10 @@ interface ScoreStore {
   loadScores: () => Promise<void>;
   /** v1.13.0：删除指定快照（快照管理 UI 使用），持久化同步更新。 */
   deleteSnapshot: (snapshotId: string) => Promise<void>;
+  /** v1.20.0：读取一份完整快照（沿增量链解码）。 */
+  loadSnapshot: (snapshotId: string) => Promise<ScoreSnapshot>;
+  /** v1.20.0：按当前设置裁剪快照数量。 */
+  trimSnapshots: (limit: number) => Promise<void>;
   verifyAndSaveToken: (value: string) => Promise<void>;
   clearToken: () => Promise<void>;
   syncScores: () => Promise<void>;
@@ -94,6 +105,8 @@ export const useScoreStore = create<ScoreStore>((set, get) => ({
   profile: null,
   sync: initialSync,
   snapshots: [],
+  snapshotBytes: 0,
+  snapshotError: null,
   changes: [],
   loaded: false,
   tokenConfigured: false,
@@ -103,7 +116,7 @@ export const useScoreStore = create<ScoreStore>((set, get) => ({
     let scores: PlayerScore[] = [];
     let sync = initialSync;
     let profile: PlayerProfile | null = null;
-    let snapshots: ScoreSnapshot[] = [];
+    let legacySnapshots: ScoreSnapshot[] | null = null;
     let changes: ScoreChange[] = [];
     try {
       const raw = await AsyncStorage.getItem(CACHE_KEYS.scoreData);
@@ -113,10 +126,11 @@ export const useScoreStore = create<ScoreStore>((set, get) => ({
         if (payload.sync && typeof payload.sync === 'object') sync = { ...initialSync, ...payload.sync, changedCount: Number(payload.sync.changedCount) || 0 };
         if (payload.profile && typeof payload.profile === 'object') profile = payload.profile as PlayerProfile;
       }
+      // v1.20.0：旧版快照整体存在 AsyncStorage 键里；读到即迁移到文件仓库（备份恢复旧格式也走这里）。
       const snapshotsRaw = await AsyncStorage.getItem(CACHE_KEYS.scoreSnapshots);
       if (snapshotsRaw) {
         const parsed = JSON.parse(snapshotsRaw);
-        if (Array.isArray(parsed)) snapshots = parsed as ScoreSnapshot[];
+        legacySnapshots = Array.isArray(parsed) ? parsed as ScoreSnapshot[] : [];
       }
       const changesRaw = await AsyncStorage.getItem(CACHE_KEYS.scoreChanges);
       if (changesRaw) {
@@ -126,8 +140,23 @@ export const useScoreStore = create<ScoreStore>((set, get) => ({
     } catch {
       scores = [];
       sync = { ...initialSync, message: '本地成绩缓存无法读取' };
-      snapshots = [];
       changes = [];
+    }
+
+    let snapshots: SnapshotMeta[] = [];
+    let snapshotBytes = 0;
+    let snapshotError: string | null = null;
+    try {
+      const repository = getSnapshotRepository();
+      if (legacySnapshots) {
+        // 迁移时不按当前设置裁剪（设置可能尚未加载），下次同步再按设置裁剪。
+        await repository.replaceWithSnapshots(legacySnapshots, SNAPSHOT_LIMIT_MAX);
+        await AsyncStorage.removeItem(CACHE_KEYS.scoreSnapshots);
+      }
+      snapshots = await repository.load();
+      snapshotBytes = repository.totalBytes();
+    } catch (error) {
+      snapshotError = `快照读取失败：${getErrorMessage(error)}`;
     }
 
     let lastSyncReport: SyncReport | null = null;
@@ -143,7 +172,7 @@ export const useScoreStore = create<ScoreStore>((set, get) => ({
     } catch {
       tokenConfigured = false;
     }
-    set({ scores, profile, sync, snapshots, changes, tokenConfigured, lastSyncReport, loaded: true });
+    set({ scores, profile, sync, snapshots, snapshotBytes, snapshotError, changes, tokenConfigured, lastSyncReport, loaded: true });
   },
 
   verifyAndSaveToken: async value => {
@@ -179,9 +208,8 @@ export const useScoreStore = create<ScoreStore>((set, get) => ({
         serverRating: result.serverRating,
         scores: result.scores,
       };
-      // v1.15.0：快照保留数量由设置驱动（默认 20，可设至多 1000）。
+      // v1.15.0：快照保留数量由设置驱动。v1.20.0：默认 500，存文件（精简 + 增量）。
       const snapshotLimit = normalizeSnapshotLimit(useSettingsStore.getState().settings.snapshotLimit);
-      const snapshots = [snapshot, ...get().snapshots].slice(0, snapshotLimit);
       const changes = [...changed, ...get().changes].slice(0, 120);
       const sync: ScoreSyncState = {
         status: 'success',
@@ -193,7 +221,17 @@ export const useScoreStore = create<ScoreStore>((set, get) => ({
       };
       const payload: StoredScorePayload = { scores: result.scores, sync, profile: result.profile };
       await persistPayload(payload);
-      await AsyncStorage.setItem(CACHE_KEYS.scoreSnapshots, JSON.stringify(snapshots));
+      let snapshots = get().snapshots;
+      let snapshotBytes = get().snapshotBytes;
+      let snapshotError: string | null = null;
+      try {
+        const repository = getSnapshotRepository();
+        snapshots = await repository.add(snapshot, snapshotLimit);
+        snapshotBytes = repository.totalBytes();
+      } catch (error) {
+        // 快照只是附加记录：写失败不让同步失败。
+        snapshotError = `快照保存失败：${getErrorMessage(error)}`;
+      }
       await AsyncStorage.setItem(CACHE_KEYS.scoreChanges, JSON.stringify(changes));
       // v1.19.0：本次同步战报（失败不影响同步结果）。首次同步只建立基线。
       let lastSyncReport: SyncReport | null = get().lastSyncReport;
@@ -210,7 +248,7 @@ export const useScoreStore = create<ScoreStore>((set, get) => ({
       } catch {
         // 战报只是附加信息。
       }
-      set({ scores: result.scores, profile: result.profile, sync, snapshots, changes, tokenConfigured: true, lastSyncReport });
+      set({ scores: result.scores, profile: result.profile, sync, snapshots, snapshotBytes, snapshotError, changes, tokenConfigured: true, lastSyncReport });
       // v1.18.0：同步成功（同时保存快照）时记录一个 Rating 历史点；记录失败不影响同步结果。
       try {
         const b50Rating = computeB50(useMusicStore.getState().rawData, result.scores).total;
@@ -243,7 +281,12 @@ export const useScoreStore = create<ScoreStore>((set, get) => ({
 
   clearScores: async () => {
     await AsyncStorage.multiRemove([CACHE_KEYS.scoreData, CACHE_KEYS.scoreSnapshots, CACHE_KEYS.scoreChanges, SYNC_REPORT_STORAGE_KEY]);
-    set({ scores: [], profile: null, sync: initialSync, snapshots: [], changes: [], lastSyncReport: null });
+    try {
+      await getSnapshotRepository().clear();
+    } catch {
+      // 文件删除失败时下次启动仍会读到，用户可在快照页逐个删除。
+    }
+    set({ scores: [], profile: null, sync: initialSync, snapshots: [], snapshotBytes: 0, changes: [], lastSyncReport: null });
   },
 
   markSyncReportSeen: async () => {
@@ -259,8 +302,16 @@ export const useScoreStore = create<ScoreStore>((set, get) => ({
   },
 
   deleteSnapshot: async snapshotId => {
-    const snapshots = get().snapshots.filter(snapshot => snapshot.id !== snapshotId);
-    await AsyncStorage.setItem(CACHE_KEYS.scoreSnapshots, JSON.stringify(snapshots));
-    set({ snapshots });
+    const repository = getSnapshotRepository();
+    const snapshots = await repository.remove(snapshotId);
+    set({ snapshots, snapshotBytes: repository.totalBytes() });
+  },
+
+  loadSnapshot: async snapshotId => getSnapshotRepository().get(snapshotId),
+
+  trimSnapshots: async limit => {
+    const repository = getSnapshotRepository();
+    const snapshots = await repository.trimTo(normalizeSnapshotLimit(limit));
+    set({ snapshots, snapshotBytes: repository.totalBytes() });
   },
 }));

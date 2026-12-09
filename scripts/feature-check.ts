@@ -429,9 +429,9 @@ assert.equal(classifyScoreImportDiagnostic(null, null), 'network-error');
 assert.equal(classifyScoreImportDiagnostic(200, null), 'unexpected-success');
 assert.deepEqual(SCORE_IMPORT_DIAGNOSTIC_ENDPOINTS, ['/player/validate', '/player/records'], 'diagnostics probe both Import-Token endpoints without a saved Import-Token');
 
-// v1.15.0：快照保留数量归一化（默认 20，边界 1/1000）。
-assert.equal(normalizeSnapshotLimit(undefined), 20);
-assert.equal(normalizeSnapshotLimit('abc'), 20);
+// v1.15.0：快照保留数量归一化（边界 1/1000）。v1.20.0：默认 20 → 500。
+assert.equal(normalizeSnapshotLimit(undefined), 500);
+assert.equal(normalizeSnapshotLimit('abc'), 500);
 assert.equal(normalizeSnapshotLimit(0), 1);
 assert.equal(normalizeSnapshotLimit(5000), 1000);
 assert.equal(normalizeSnapshotLimit(37.9), 38);

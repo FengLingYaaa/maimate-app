@@ -11,9 +11,10 @@ import type {
 } from './types';
 import { normalizeBilibiliVideoUrl } from './bilibili-links';
 import { migratePlanEntryIds, migratePlanGraveyardIds, normalizePlanEntries } from './plan-entries';
-import { DEFAULT_SETTINGS, mergeDetailBoards, normalizeSnapshotLimit } from './settings-defaults';
+import { DEFAULT_SETTINGS, mergeDetailBoards, normalizeSnapshotLimit, resolveStoredSnapshotLimit } from './settings-defaults';
 import { RATING_HISTORY_MAX_POINTS, normalizeRatingHistoryPoints, type RatingHistoryPoint } from './rating-history';
 import { countCustomAliases, normalizeCustomAliasMap } from './custom-aliases';
+import { validateSnapshotArchive, type SnapshotArchive } from './snapshot-repository';
 
 /** 备份文件格式标识与当前 schema 版本。 */
 export const BACKUP_FORMAT = 'cc.flya.maimate.backup';
@@ -28,6 +29,8 @@ export const BACKUP_LIMITS = {
   snapshots: 20,
   changes: 1000,
   bilibiliLinks: 5000,
+  /** v1.20.0：编码快照份数上限（与设置上限一致）。 */
+  snapshotArchive: 1000,
   /** v1.19.0：Rating 历史点数上限（与本机存储上限一致，约 90KB）；超出时截断保留最新。 */
   ratingHistory: RATING_HISTORY_MAX_POINTS,
 } as const;
@@ -58,6 +61,11 @@ export interface BackupData {
   ratingHistory?: RatingHistoryPoint[];
   /** v1.19.0 可选：本地自定义别名（songId → 别名）。规则同 ratingHistory。 */
   customAliases?: Record<string, string[]>;
+  /**
+   * v1.20.0 可选：全部快照（精简 + 增量编码，见 snapshot-codec）。存在时恢复为整体替换，
+   * 并忽略 scores.snapshots（后者只是给旧版 App 用的最新几份完整快照）。
+   */
+  snapshotArchive?: SnapshotArchive;
 }
 
 export interface MaiMateBackup {
@@ -132,6 +140,7 @@ export function buildBackup(
         ? { ratingHistory: normalizeRatingHistoryPoints(data.ratingHistory, BACKUP_LIMITS.ratingHistory).points }
         : {}),
       ...(data.customAliases !== undefined ? { customAliases: normalizeCustomAliasMap(data.customAliases) } : {}),
+      ...(data.snapshotArchive !== undefined ? { snapshotArchive: data.snapshotArchive } : {}),
     },
     excluded: ['divingFishToken', 'musicCache', 'chartStatsCache', 'downloadedCovers'],
   };
@@ -160,7 +169,8 @@ function normalizeSettings(input: unknown): AppSettings {
     defaultMusicPlatform: platform === 'netease' || platform === 'qq' || platform === 'kugou' ? platform : DEFAULT_SETTINGS.defaultMusicPlatform,
     musicAppSearchFirst: typeof parsed.musicAppSearchFirst === 'boolean' ? parsed.musicAppSearchFirst : DEFAULT_SETTINGS.musicAppSearchFirst,
     detailBoards: mergeDetailBoards(parsed),
-    snapshotLimit: normalizeSnapshotLimit(parsed.snapshotLimit),
+    snapshotLimit: resolveStoredSnapshotLimit(parsed),
+    ...(parsed.snapshotLimitCustomized === true ? { snapshotLimitCustomized: true } : {}),
     autoSinkAchieved: typeof parsed.autoSinkAchieved === 'boolean' ? parsed.autoSinkAchieved : DEFAULT_SETTINGS.autoSinkAchieved,
   };
 }
@@ -261,8 +271,8 @@ function normalizeBilibiliLink(input: unknown): BilibiliVideoLink | null {
 export function parseOptionalBackupFields(
   data: Record<string, unknown>,
   warnings: string[],
-): Pick<BackupData, 'ratingHistory' | 'customAliases'> {
-  const result: Pick<BackupData, 'ratingHistory' | 'customAliases'> = {};
+): Pick<BackupData, 'ratingHistory' | 'customAliases' | 'snapshotArchive'> {
+  const result: Pick<BackupData, 'ratingHistory' | 'customAliases' | 'snapshotArchive'> = {};
   if (data.ratingHistory !== undefined) {
     try {
       if (!Array.isArray(data.ratingHistory)) throw new Error('not array');
@@ -281,6 +291,17 @@ export function parseOptionalBackupFields(
       warnings.push('自定义别名数据损坏，已跳过（保留本机记录）');
     } else {
       result.customAliases = normalizeCustomAliasMap(raw);
+    }
+  }
+  if (data.snapshotArchive !== undefined) {
+    const raw = data.snapshotArchive as { records?: unknown };
+    const total = raw && typeof raw === 'object' && Array.isArray(raw.records) ? raw.records.length : 0;
+    const records = validateSnapshotArchive(data.snapshotArchive, BACKUP_LIMITS.snapshotArchive);
+    if (total > 0 && records.length === 0) {
+      warnings.push('快照数据损坏，已改用备份中的最新几份完整快照');
+    } else {
+      result.snapshotArchive = { v: 1, records };
+      if (records.length < total) warnings.push(`快照有 ${total - records.length} 份无效或链不完整，已跳过`);
     }
   }
   return result;
@@ -345,10 +366,11 @@ export function buildRestorePairs(backup: MaiMateBackup, keys: RestoreKeys, now 
     [keys.planGraveyard, JSON.stringify(plan.graveyard)],
     [keys.settings, JSON.stringify(settings)],
     [keys.scoreData, JSON.stringify({ scores: scores.scores, sync: scores.sync, profile: scores.profile })],
-    [keys.scoreSnapshots, JSON.stringify(scores.snapshots)],
     [keys.scoreChanges, JSON.stringify(scores.changes)],
     [keys.bilibiliLinks, JSON.stringify(bilibiliLinks)],
   ];
+  // v1.20.0：有 snapshotArchive 时由 backup-io 写入快照文件；没有时写旧键，启动时自动迁移为文件。
+  if (!backup.data.snapshotArchive) pairs.push([keys.scoreSnapshots, JSON.stringify(scores.snapshots)]);
   if (fortuneSeed) pairs.push([keys.fortuneSeed, fortuneSeed]);
   if (ratingHistory) {
     pairs.push([keys.ratingHistory, JSON.stringify({
@@ -473,7 +495,7 @@ export function parseAndValidateBackup(text: string, now = Date.now()): { backup
   const summary: BackupSummary = {
     planEntries: entries.length,
     scores: scores.length,
-    snapshots: snapshots.length,
+    snapshots: optional.snapshotArchive ? optional.snapshotArchive.records.length : snapshots.length,
     bilibiliLinks: bilibiliLinks.length,
     hasFortuneSeed: Boolean(fortuneSeed),
     ratingHistoryPoints: optional.ratingHistory ? optional.ratingHistory.length : null,

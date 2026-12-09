@@ -15,8 +15,11 @@ import { clearCoverFullLru } from './cover-lru';
 import { isCacheDirectoryNamed, isCoversCacheDirectory } from './storage-paths';
 export { isCacheDirectoryNamed, isCoversCacheDirectory } from './storage-paths';
 
+/** v1.20.0：documentDirectory 下属于用户数据的目录。 */
+const USER_DATA_DIRECTORIES = ['score-snapshots/', 'b50-history/'];
+
 export interface StorageBreakdown {
-  /** 成绩与计划数据（AsyncStorage 全量）字节。 */
+  /** 成绩与计划数据（AsyncStorage 全量 + 快照/B50 历史文件）字节。 */
   dataBytes: number;
   /** 曲绘缓存目录字节。 */
   coverBytes: number;
@@ -125,7 +128,12 @@ function measureOtherCache(cacheUri: string): { bytes: number; items: Array<{ na
 
 /** 汇总存储占用（异步，设置页进入时调用一次）。 */
 export async function measureStorageBreakdown(): Promise<StorageBreakdown> {
-  const dataBytes = await measureAsyncStorage();
+  // v1.20.0：快照与 B50 历史改存 documentDirectory 下的文件，也计入「成绩与计划数据」。
+  const documentUri = FileSystem.documentDirectory;
+  const documentDataBytes = documentUri
+    ? USER_DATA_DIRECTORIES.reduce((sum, name) => sum + measureDirectoryWithFileApi(`${documentUri}${name}`).bytes, 0)
+    : 0;
+  const dataBytes = await measureAsyncStorage() + documentDataBytes;
   const cacheUri = FileSystem.cacheDirectory;
   const cover = cacheUri ? measureCovers(`${cacheUri}covers/`) : { bytes: 0, count: 0, thumbCount: 0, fullCount: 0 };
   const other = cacheUri ? measureOtherCache(cacheUri) : { bytes: 0, items: [] as Array<{ name: string; bytes: number }> };

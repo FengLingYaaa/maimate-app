@@ -11,6 +11,7 @@ import { getActiveAliasLibraryInfo, getCustomAliasMap } from '../../../src/data/
 import { clearCustomAliases, countCustomAliases } from '../../../src/data/custom-aliases';
 import { syncReportToast } from '../../../src/data/sync-report';
 import { SyncReportCard } from '../../../src/components/SyncReportCard';
+import { estimateSnapshotStorage } from '../../../src/data/snapshot-codec';
 
 /** v1.18.0：轻提示（Android 原生 Toast，其它平台退回 Alert）。 */
 function showToast(message: string): void {
@@ -30,6 +31,8 @@ export default function SettingsPage() {
   const syncScores = useScoreStore(s => s.syncScores);
   const clearScores = useScoreStore(s => s.clearScores);
   const snapshots = useScoreStore(s => s.snapshots);
+  const snapshotBytes = useScoreStore(s => s.snapshotBytes);
+  const trimSnapshots = useScoreStore(s => s.trimSnapshots);
   const lastSyncReport = useScoreStore(s => s.lastSyncReport);
   // v1.19.0：同步成功且 Rating 上涨时弹 Toast；失败 / Token 无效 / 没涨不弹。
   const handleSyncScores = async () => {
@@ -140,7 +143,7 @@ export default function SettingsPage() {
     if (next > settings.snapshotLimit) {
       Alert.alert(
         '提高快照保留数量',
-        `将保留最近 ${next} 次快照（当前 ${settings.snapshotLimit} 次）。快照只保存在本机，数量越多占用的存储空间越大，确定继续？`,
+        `将保留最近 ${next} 次快照（当前 ${settings.snapshotLimit} 次）。快照只保存在本机，存满约占 ${formatBytes(estimateSnapshotStorage(snapshots, next, sync.recordCount))}（估算），确定继续？`,
         [
           { text: '取消', style: 'cancel' },
           { text: '确定', onPress: () => void updateSettings({ snapshotLimit: next }) },
@@ -149,10 +152,16 @@ export default function SettingsPage() {
     } else {
       Alert.alert(
         '降低快照保留数量',
-        `将只保留最近 ${next} 次快照，超出的旧快照会在下次同步成绩时自动裁剪。`,
+        `将只保留最近 ${next} 次快照，超出的旧快照会立即删除。`,
         [
           { text: '取消', style: 'cancel' },
-          { text: '确定', onPress: () => void updateSettings({ snapshotLimit: next }) },
+          {
+            text: '确定',
+            onPress: () => {
+              void updateSettings({ snapshotLimit: next });
+              void trimSnapshots(next).catch(() => undefined);
+            },
+          },
         ],
       );
     }
@@ -306,7 +315,9 @@ export default function SettingsPage() {
         <View style={styles.snapshotLimitRow}>
           <View style={styles.preferenceText}>
             <Text style={styles.preferenceTitle}>快照保留数量</Text>
-            <Text style={styles.preferenceDescription}>1–1000 次；数量越多占用本机存储越多</Text>
+            <Text style={styles.preferenceDescription}>
+              1–1000 次（默认 500）；精简 + 增量存储。当前 {snapshots.length} 份占用 {formatBytes(snapshotBytes)}，存满 {settings.snapshotLimit} 份约 {formatBytes(estimateSnapshotStorage(snapshots, settings.snapshotLimit, sync.recordCount))}（估算）
+            </Text>
           </View>
           <TextInput
             style={styles.snapshotLimitInput}

@@ -16,18 +16,21 @@ import { buildSnapshotBattleReportAsync, type SnapshotBattleReport } from '../sr
 import { onlyServerRaImprovements } from '../src/data/server-ra';
 import { shareCardFileName } from '../src/data/share-card';
 import { useMusicStore, useScoreStore, useSettingsStore } from '../src/store';
-import type { MusicData, ScoreSnapshot } from '../src/data/types';
+import type { MusicData } from '../src/data/types';
+import { formatBytes, type SnapshotMeta } from '../src/data/snapshot-codec';
 
 export default function SnapshotsPage() {
   const snapshots = useScoreStore(state => state.snapshots);
   const deleteSnapshot = useScoreStore(state => state.deleteSnapshot);
+  const loadSnapshot = useScoreStore(state => state.loadSnapshot);
+  const snapshotBytes = useScoreStore(state => state.snapshotBytes);
   const rawData = useMusicStore(state => state.rawData);
   const profile = useScoreStore(state => state.profile);
   const snapshotLimit = useSettingsStore(state => state.settings.snapshotLimit);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   // 对比模式：先点一份快照「对比」作基准，再点另一份完成选择（旧时间在前）。
-  const [compareBase, setCompareBase] = useState<ScoreSnapshot | null>(null);
-  const [comparison, setComparison] = useState<{ base: ScoreSnapshot; target: ScoreSnapshot } | null>(null);
+  const [compareBase, setCompareBase] = useState<SnapshotMeta | null>(null);
+  const [comparison, setComparison] = useState<{ base: SnapshotMeta; target: SnapshotMeta } | null>(null);
   // v1.15.2：战报分享卡预览开关。
   const [shareVisible, setShareVisible] = useState(false);
   const [shareOnlyServerRa, setShareOnlyServerRa] = useState(false);
@@ -44,7 +47,9 @@ export default function SnapshotsPage() {
     }
     let cancelled = false;
     setComputing(true);
-    buildSnapshotBattleReportAsync(comparison.base, comparison.target, rawData, { isCancelled: () => cancelled })
+    // v1.20.0：快照存文件，对比前按需读取两份完整成绩。
+    Promise.all([loadSnapshot(comparison.base.id), loadSnapshot(comparison.target.id)])
+      .then(([base, target]) => (cancelled ? null : buildSnapshotBattleReportAsync(base, target, rawData, { isCancelled: () => cancelled })))
       .then(result => {
         if (!cancelled && result) setReport(result);
       })
@@ -57,7 +62,7 @@ export default function SnapshotsPage() {
     return () => {
       cancelled = true;
     };
-  }, [comparison, rawData]);
+  }, [comparison, rawData, loadSnapshot]);
   const serverRaRows = useMemo(
     () => report ? onlyServerRaImprovements(report.rows) : [],
     [report],
@@ -81,7 +86,7 @@ export default function SnapshotsPage() {
     );
   };
 
-  const startCompare = (snapshot: ScoreSnapshot) => {
+  const startCompare = (snapshot: SnapshotMeta) => {
     if (!compareBase) {
       setCompareBase(snapshot);
       return;
@@ -102,7 +107,7 @@ export default function SnapshotsPage() {
       <Stack.Screen options={{ title: '快照管理', headerStyle: { backgroundColor: Colors.bg.primary }, headerTintColor: Colors.text.primary }} />
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.note}>
-          每次成功同步成绩都会保存一份快照（当前保留最近 {snapshotLimit} 份，可在设置中调整）。点「对比」选两份快照查看推分战报；删除快照不会影响本机成绩。
+          每次成功同步成绩都会保存一份快照（当前保留最近 {snapshotLimit} 份，可在设置中调整；已有 {snapshots.length} 份，占用 {formatBytes(snapshotBytes)}）。点「对比」选两份快照查看推分战报；删除快照不会影响本机成绩。
         </Text>
         {snapshots.length === 0 && (
           <View style={styles.emptyCard}>
@@ -181,8 +186,8 @@ export default function SnapshotsPage() {
 
 /** 推分战报卡片：汇总条 + 逐曲战报行（曲绘/曲名/难度/达成率变化/±Rating）。 */
 function BattleReportCard({ base, target, report, rawData, onClose, onShare, serverRaImprovementCount }: {
-  base: ScoreSnapshot;
-  target: ScoreSnapshot;
+  base: SnapshotMeta;
+  target: SnapshotMeta;
   report: SnapshotBattleReport;
   rawData: MusicData[];
   onClose: () => void;

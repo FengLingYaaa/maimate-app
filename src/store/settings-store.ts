@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { AppSettings } from '../data/types';
 import { CACHE_KEYS } from '../constants/game';
-import { DEFAULT_SETTINGS, mergeDetailBoards, normalizeSnapshotLimit } from '../data/settings-defaults';
+import { DEFAULT_SETTINGS, mergeDetailBoards, normalizeSnapshotLimit, resolveStoredSnapshotLimit } from '../data/settings-defaults';
 
 interface SettingsStore {
   settings: AppSettings;
@@ -31,7 +31,7 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
             ...parsed,
             defaultSort: { ...DEFAULT_SETTINGS.defaultSort, ...(parsed.defaultSort || {}) },
             detailBoards: mergeDetailBoards(parsed),
-            snapshotLimit: normalizeSnapshotLimit(parsed.snapshotLimit),
+            snapshotLimit: resolveStoredSnapshotLimit(parsed),
             autoSinkAchieved: parsed.autoSinkAchieved !== false,
           },
           loaded: true,
@@ -49,7 +49,7 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
       ...get().settings,
       ...patch,
       defaultSort: { ...get().settings.defaultSort, ...(patch.defaultSort || {}) },
-      ...(patch.snapshotLimit !== undefined ? { snapshotLimit: normalizeSnapshotLimit(patch.snapshotLimit) } : {}),
+      ...(patch.snapshotLimit !== undefined ? { snapshotLimit: normalizeSnapshotLimit(patch.snapshotLimit), snapshotLimitCustomized: true } : {}),
     };
     set({ settings });
     try {

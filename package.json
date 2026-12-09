@@ -65,7 +65,8 @@
     "test:cover": "tsx scripts/cover-fallback-check.ts",
     "test:backup-history": "tsx scripts/backup-rating-history-check.ts",
     "test:v119": "tsx scripts/v119-features-check.ts",
-    "test:ocr": "tsx scripts/ocr-session-check.ts"
+    "test:ocr": "tsx scripts/ocr-session-check.ts",
+    "test:snapshot-storage": "tsx scripts/snapshot-storage-check.ts"
   },
   "private": true,
   "expo": {

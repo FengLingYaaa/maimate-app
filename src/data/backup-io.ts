@@ -11,6 +11,11 @@ import { useRatingHistoryStore } from '../store/rating-history-store';
 import { RATING_HISTORY_STORAGE_KEY } from './rating-history';
 import { CUSTOM_ALIAS_STORAGE_KEY, countCustomAliases, loadCustomAliases } from './custom-aliases';
 import { getCustomAliasMap } from './song-aliases';
+import { getSnapshotRepository } from './snapshot-fs';
+import { normalizeSnapshotLimit } from './settings-defaults';
+
+/** v1.20.0：备份里额外带的完整快照份数（给旧版 App 恢复用；新版用 snapshotArchive）。 */
+const LEGACY_BACKUP_SNAPSHOTS = 1;
 import {
   applyRestoreTransaction,
   BackupError,
@@ -53,6 +58,10 @@ async function gatherBackupData(): Promise<BackupData> {
   const settings = useSettingsStore.getState().settings;
   const plan = usePlanStore.getState();
   const score = useScoreStore.getState();
+  const repository = getSnapshotRepository();
+  const snapshotArchive = await repository.exportArchive();
+  const legacySnapshots = [];
+  for (const meta of score.snapshots.slice(0, LEGACY_BACKUP_SNAPSHOTS)) legacySnapshots.push(await repository.get(meta.id));
   const bilibili = useBilibiliStore.getState();
   return {
     settings,
@@ -61,13 +70,15 @@ async function gatherBackupData(): Promise<BackupData> {
       scores: score.scores,
       profile: score.profile,
       sync: score.sync,
-      snapshots: score.snapshots,
+      // v1.20.0：完整快照改由 snapshotArchive（精简 + 增量编码）携带；这里只放最新几份完整快照给旧版 App 恢复用。
+      snapshots: legacySnapshots,
       changes: score.changes,
     },
     bilibiliLinks: bilibili.links,
     fortuneSeed: null,
     ratingHistory,
     customAliases: getCustomAliasMap(),
+    snapshotArchive,
   };
 }
 
@@ -75,7 +86,7 @@ function summarizeBuilt(backup: ReturnType<typeof buildBackup>): BackupSummary {
   return {
     planEntries: backup.data.plan.entries.length,
     scores: backup.data.scores.scores.length,
-    snapshots: backup.data.scores.snapshots.length,
+    snapshots: backup.data.snapshotArchive?.records.length ?? backup.data.scores.snapshots.length,
     bilibiliLinks: backup.data.bilibiliLinks.length,
     hasFortuneSeed: Boolean(backup.data.fortuneSeed),
     ratingHistoryPoints: backup.data.ratingHistory?.length ?? 0,
@@ -186,5 +197,12 @@ export async function restoreBackup(backup: ReturnType<typeof parseAndValidateBa
     payloadFor(backup),
     backup.data.fortuneSeed ? [] : [CACHE_KEYS.fortuneSeed],
   );
+  // v1.20.0：新格式备份的快照写入文件仓库（整体替换）。
+  if (backup.data.snapshotArchive) {
+    await getSnapshotRepository().importArchive(
+      backup.data.snapshotArchive,
+      normalizeSnapshotLimit(backup.data.settings.snapshotLimit),
+    );
+  }
   await reloadPersistedStores();
 }
