@@ -1189,3 +1189,5 @@ https://maimate.flya.ccwu.cc/MaiMate-latest.apk
 - 下一步：用户确认后推送；建议版本 v1.20.0（versionCode 41），bump 与 changelog、打 tag 需另行确认。
 
 - 2026-12-09 发版 v1.20.0（用户确认推送、版本号与打 tag）：版本升至 `1.20.0`（versionCode `41`）；`src/data/changelog.ts` 顶部新增 v1.20.0 条目并保留最近 5 个版本；`.landing-deploy/index.html`、`changelog.html` 与 `scripts/landing-worker-check.mjs` 断言更新到 v1.20.0；README 下载链接更新；本设计案头部与 §3.1 事实表更新。推送 `0edf1af`…本提交到 main，并打轻量 tag `v1.20.0` 触发 Build Android APK。真机验收由用户进行。
+
+- 2026-12-09 v1.20.0 首次云构建（run `48296500906`）在「Validate Expo project and Android export」失败：expo-doctor 1.20.6 报 SDK 57 补丁版本不匹配（expo 57.0.32→~57.0.34、expo-constants 57.0.23→57.0.25、expo-image-manipulator →~57.0.23、expo-image-picker →~57.0.22、expo-linking →~57.0.14、expo-router →~57.0.32、expo-sharing →~57.0.27、expo-sqlite →~57.0.7），与代码改动无关。经用户确认：`npx expo install --fix` 升级上述补丁版（`expo install` 顺带往 app.json 加 expo-sharing/expo-sqlite 插件并重排格式，已还原，app.json 不变），本地 expo-doctor 21/21 通过，lint 与 19 个 test:* 通过；删除并在本提交上重打 `v1.20.0` 触发重建。
