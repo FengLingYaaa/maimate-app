@@ -37,6 +37,7 @@
     .release a { flex:none; color:var(--pink); font-size:12px; font-weight:800; text-decoration:none; }
     footer { padding-top:24px; color:var(--dim); text-align:center; font-size:11px; line-height:1.8; }
     footer a { color:var(--cyan); text-decoration:none; }
+    .deploy-info { opacity:.7; font-variant-numeric:tabular-nums; }
     @media (max-width:380px) { .page { width:min(100% - 24px,520px); } .grid { grid-template-columns:1fr; } }
   </style>
 </head>
@@ -78,6 +79,7 @@
     <footer>
       <div>数据来源：<a href="https://maimai.diving-fish.com" target="_blank" rel="noreferrer">Diving-Fish 舞萌DX查分器</a>（MIT）</div>
       <div><a href="https://github.com/FengLingYaaa/maimate-app" target="_blank" rel="noreferrer">开源项目</a> · MaiMate 与 SEGA/华立科技无关</div>
+      <div class="deploy-info">网站部署：<span data-deploy-info>手动部署</span></div>
     </footer>
   </main>
 </body>

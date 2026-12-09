@@ -44,13 +44,12 @@ jobs:
       - name: Validate TypeScript and regression checks
         run: |
           npm run lint
-          npm run test:routes
-          npm run test:landing
-          npm run test:features
-          npm run test:phase-af
-          npm run test:rating
-          npm run test:backup
-          npm run test:update
+          # 运行 package.json 中全部 test:* 脚本，新增回归无需再改工作流。
+          for script in $(node -p "Object.keys(require('./package.json').scripts).filter(name => name.startsWith('test:')).join(' ')"); do
+            echo "::group::npm run $script"
+            npm run "$script"
+            echo '::endgroup::'
+          done
 
       - name: Validate Expo project and Android export
         run: |
@@ -98,6 +97,26 @@ jobs:
               --title "$GITHUB_REF_NAME" \
               --generate-notes
           fi
+          # 把 APK 大小与 SHA-256 写进 Release 说明（重复运行时替换旧的这一段）。
+          apk_bytes="$(stat -c %s "$apk_path")"
+          apk_mib="$(awk "BEGIN { printf \"%.1f\", $apk_bytes / 1048576 }")"
+          apk_sha="$(sha256sum "$apk_path" | cut -d' ' -f1)"
+          notes_file="${RUNNER_TEMP}/release-notes.md"
+          {
+            echo '<!-- maimate-apk-info -->'
+            echo '### APK'
+            echo ''
+            echo '| 文件 | 大小 | SHA-256 |'
+            echo '| --- | --- | --- |'
+            echo "| MaiMate-${GITHUB_REF_NAME}.apk / MaiMate-latest.apk | ${apk_mib} MiB（${apk_bytes} 字节） | \`${apk_sha}\` |"
+            echo ''
+            echo 'Android arm64-v8a · 包名 cc.flya.maimate · debug 签名内测包'
+            echo '<!-- /maimate-apk-info -->'
+            echo ''
+            gh release view "$GITHUB_REF_NAME" --json body -q .body \
+              | sed '/<!-- maimate-apk-info -->/,/<!-- \/maimate-apk-info -->/d'
+          } > "$notes_file"
+          gh release edit "$GITHUB_REF_NAME" --notes-file "$notes_file"
           # Also place named copies next to the original apk so the artifact step
           # below uploads the versioned and latest filenames alongside it.
           cp "$versioned_apk" "android/app/build/outputs/apk/release/MaiMate-${GITHUB_REF_NAME}.apk"

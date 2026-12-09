@@ -29,6 +29,18 @@ npx wrangler pages deploy .landing-deploy --project-name maimate-landing --branc
 
 部署后验证 `/`、`/changelog.html`、`/icon.png` 均为新内容，且 `/MaiMate-latest.apk` 返回正确的 GitHub latest 跳转。只有站点目标账号认证可用时才可以执行生产部署。v1.17.3 的正式站已通过 Production 部署上线。
 
+#### 自动部署（`.github/workflows/deploy-landing.yml`）
+
+自 2026-12-09 起官网可由 GitHub Actions 自动部署，上面的手动命令保留作备用。
+
+- 触发：`Build Android APK` 由 `v*` tag 触发且成功之后；`main` 上 `.landing-deploy/` 有改动时；或在 Actions 页面手动运行 `Deploy landing site`。
+- 安全闸：`package.json` 版本对应的 Release `v<版本>` 不存在时跳过并提示，避免官网先显示新版本、下载按钮却还是旧 APK。发版时先推送版本号提交（此时跳过），tag 构建成功后会自动部署。
+- 部署内容：先跑 `scripts/landing-worker-check.mjs`，再复制 `.landing-deploy/`，把首页页脚 `<span data-deploy-info>手动部署</span>` 替换为「v版本 · 短提交 · 北京时间」，然后 `wrangler pages deploy … --project-name maimate-landing --branch main`。手动部署时页脚显示「手动部署」。
+- 线上验收：3 分钟内轮询首页，要求出现「下载 MaiMate v版本」和本次短提交；再检查 `/changelog.html` 含当前版本、`/icon.png` 可访问、`/MaiMate-latest.apk` 302 跳转到 GitHub latest。任一失败则工作流失败。
+- 需要的仓库 Secrets：`CLOUDFLARE_API_TOKEN`（自定义令牌，权限仅「帐户 · Cloudflare Pages · 编辑」）和 `CLOUDFLARE_ACCOUNT_ID`。已于 2026-12-09 配置。
+
+tag 构建同时会把 APK 大小与 SHA-256 写进 Release 说明顶部（`<!-- maimate-apk-info -->` 段，重复运行时替换），CI 的回归步骤改为自动运行 `package.json` 中全部 `test:*`。
+
 ### 发布到个人下载站
 
 发布版本时，推荐用带 `v` 前缀的 tag 触发同一工作流：

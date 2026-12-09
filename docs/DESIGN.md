@@ -1163,5 +1163,14 @@ https://maimate.flya.ccwu.cc/MaiMate-latest.apk
   - ④ 战报：快照对比卡与分享图去掉每行「+N server RA」，只保留「+N B50」；顶部「服务器 RA 更新」改为「B50 提升」（B50 增加的曲目数），「服务器提升曲目 N 首」改为「B50 提升曲目 N 首」；分享选项「仅服务器 RA 提升」改为「仅 B50 提升」；「DX Rating ±N」总分变化保留；测试同步更新。
   - ⑤ 别名：详情页别名区按实际宽度默认只显示第一行（替代固定 12 个），行尾「展开 · 共 N 个」，再点收起；自定义别名仍在最前。
 - 验证：本条仅记录方案；尚未修改代码。
-- 状态：方案已由用户确认，等待开工指令。
+- 状态：方案已记录；用户 2026-12-09 12:08 表示暂缓，先做官网自动部署，开工需用户另行确认。
 - 下一步：按 ⑥ → ⑦ → ①–⑤ 实施，每项补回归，lint 与全部 `test:*` 通过后本地提交；推送、版本号（建议 v1.20.0）与打 tag 另行确认。
+
+### 2026-12-09 — 官网自动部署与 Release 校验信息
+
+- 用户目标：打 tag 后自动部署官网（Cloudflare 令牌放 GitHub Secrets），APK 大小与 SHA-256 写进 Release 说明；改动一下官网以便确认自动部署生效。第二十轮建议中的「成绩截图识别达成率」「B50 涨分来源分析」不做。
+- 实际修改：新增 `.github/workflows/deploy-landing.yml`（触发、安全闸、部署与线上验收见 `docs/BUILD.md`「自动部署」）；`build-apk.yml` 回归步骤改为循环运行全部 `test:*`（原先只跑 15 个中的 7 个），tag 发布后用 `gh release edit` 在 Release 说明顶部写入 APK 大小与 SHA-256；`.landing-deploy/index.html` 页脚新增「网站部署」标记（占位「手动部署」，自动部署时替换为版本 · 提交 · 时间）；`scripts/landing-worker-check.mjs` 断言该占位恰好一个；`docs/BUILD.md` 补自动部署说明。
+- 配置：用户已在仓库添加 `CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID`（2026-12-09 13:07–13:08 CST，经 GitHub API 确认存在；值是否有效需工作流实际运行验证）。
+- 验证证据：`npm run lint`、全部 15 个 `test:*`、`git diff --check` 通过；两个工作流经 actionlint 1.7.7 检查通过；在沙盒模拟了页脚替换、Release 说明拼接与旧段替换。线上当前仍为 v1.17.3。
+- 状态：本地提交，未推送。
+- 下一步：用户确认后推送；推送本身会改动 `.landing-deploy/`，触发首次自动部署（v1.19.0 Release 已存在），把线上从 v1.17.3 更新到 v1.19.0，并在页脚显示部署提交。之后再确认是否开工第二十轮修复。
