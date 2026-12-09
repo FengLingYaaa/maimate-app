@@ -1,9 +1,9 @@
 # MaiMate（舞萌伴侣）项目设计案
 
 > 文档性质：项目事实基线、产品设计、工程约束和持续变更记录。
-> 最后更新：2026-10-19
-> 当前版本：`v1.17.3`
-> 当前状态：v1.17.3 已提交并发布；GitHub Actions run `39187181313` 成功构建并上传两个 APK，GitHub Release `v1.17.3` 已公开；Cloudflare Pages 项目 `maimate-landing` 已发布 Production，正式站已在线验收。Android 真机验收仍未执行。
+> 最后更新：2026-12-09
+> 当前版本：`v1.19.0`
+> 当前状态：v1.19.0（commit `6fce72b`，tag `v1.19.0`）已于 2026-11-09 由 GitHub Actions 发布为 GitHub Release（Latest，4 个资产）。2026-12-09 补齐 README、AGENTS.md、本设计案和官网静态素材到 v1.19.0；官网 Cloudflare Pages 正式站仍显示 v1.17.3（`/MaiMate-latest.apk` 跟随 latest Release，已指向 v1.19.0 资产），需重新部署 `.landing-deploy/`。Android 真机验收仍未执行。
 > GitHub：<https://github.com/FengLingYaaa/maimate-app>
 
 这份文档的目标不是只描述“理想中的产品”，而是让人类或新对话中的智能体能够回答：
@@ -88,7 +88,7 @@ MaiMate 是一款面向 MaimaiDX（舞萌DX）街机玩家的手机辅助 App：
 
 ---
 
-## 3. 当前事实状态（2026-09-06）
+## 3. 当前事实状态（2026-12-09）
 
 ### 3.1 仓库、发布和包信息
 
@@ -96,16 +96,16 @@ MaiMate 是一款面向 MaimaiDX（舞萌DX）街机玩家的手机辅助 App：
 |---|---|
 | App 仓库 | `FengLingYaaa/maimate-app` |
 | 当前分支 | `main` |
-| 当前提交 | v1.17.1 发布收尾之后的 v1.17.2 本地未提交改动 |
-| 当前标签 | `v1.17.1` 已发布；v1.17.2 尚未创建 tag |
+| 当前提交 | `6fce72b`（v1.19.0）；之后的文档同步改动见变更记录 |
+| 当前标签 | `v1.19.0` 已发布（GitHub Release Latest）；v1.18.0 为内部开发版本号，未单独打 tag/发布，其内容并入 v1.19.0 |
 | Android applicationId | `cc.flya.maimate` |
-| App 版本 | `1.17.2`（Android versionCode `38`） |
+| App 版本 | `1.19.0`（Android versionCode `40`） |
 | 下载站 | <https://maimate.flya.ccwu.cc/>（Cloudflare Pages 直传项目 `maimate-landing`） |
 | 稳定 APK 地址 | <https://maimate.flya.ccwu.cc/MaiMate-latest.apk> |
 | APK 来源 | GitHub Release 资产 `MaiMate-latest.apk`；v1.7.0 起 Pages `_worker.js` 改为代理 `releases/latest/download/MaiMate-latest.apk`（自动跟随最新 Release） |
 | 最新 Release APK SHA-256（v1.15.1） | `75c1debd58af7b7401da72d9264eb2387e834527b044f680b5e06dc88a16c89c`（CI「Print APK checksum」步骤输出） |
 | 最新 Release APK 大小 | 62,552,316 bytes（59.6 MB） |
-| 下载站同步状态 | v1.17.2 官网静态素材已在 `.landing-deploy/` 本地更新，尚未执行 Cloudflare 部署；公网仍以 v1.17.1 发布证据为准 |
+| 下载站同步状态 | 2026-12-09：`.landing-deploy/` 已更新到 v1.19.0 但尚未执行 Cloudflare 部署；正式站文案仍为 v1.17.3（v1.17.3 部署 ID `25baee57`） |
 | 下载站同步状态 | 已部署：v1.15.0 SHA/大小已回填并经 wrangler 部署 Pages，线上校验落地页与 `/MaiMate-latest.apk` |
 | 下载站同步状态 | 已部署：v1.14.0 SHA/大小已回填并经 wrangler 部署 Pages，线上校验落地页与 `/MaiMate-latest.apk` |
 | 下载站同步状态 | 已部署：v1.11.0 SHA/大小已回填并经 wrangler 部署 Pages，线上校验落地页与 `/MaiMate-latest.apk` |
@@ -146,6 +146,15 @@ MaiMate 是一款面向 MaimaiDX（舞萌DX）街机玩家的手机辅助 App：
 | 音乐平台搜索设置页 | v1.6.0 已完成，v1.9.0 加试开 | `app/settings/music-platform.tsx`、`src/data/music-platforms.ts`：网易云/QQ音乐/酷狗选择，默认网易云且仅使用 HTTPS 搜索页；v1.9.0 增「试开当前平台搜索」真机诊断按钮与候选深链展示 |
 | Bilibili 单条链接保存增强 | v1.6.x 已完成 | 分享文本容错解析、按源 URL 键控封面缓存、元数据请求代次防串扰、遗留封面扩展名清理（`bilibili-links/-metadata/-cover-cache`、`bilibili-store`） |
 | 设置子页与嵌套导航 | v1.6.5–v1.6.6 已完成，v1.9.0 增 detail-boards | `app/settings/{index,sort,music-platform,detail-boards}`、`app/song/[id]`、`app/plates` 均挂到原生 Stack 子路由并带系统返回；`scripts/route-check.mjs` 做路由树回归 |
+| 别名搜索 | v1.18.0 开发、v1.19.0 发布 | `src/api/aliases.ts`（Yuzu `https://www.yuzuchan.moe/api/maimaidx/maimaidxalias`，内置快照 `src/data/aliases-seed.json`，刷新缓存 `maimate.aliases.v1`）、`src/data/song-aliases.ts`、`src/data/custom-aliases.ts`：曲库/计划页按别名命中并标注，详情页显示别名、可添加自定义别名（长按删除）；平/片假名互通；「13.7」等小数按官方定数精确搜索 |
+| 定数范围条精确输入 | v1.19.0 | `src/components/RangeSlider.tsx` + 纯函数 `src/data/range-input.ts`：数值框直接输入、±0.1 微调、夹取 0–15 与上下限保序；竖向布局评估后未采用 |
+| Rating 历史 | v1.19.0 | `src/data/rating-history.ts`、`src/store/rating-history-store.ts`（`maimate.rating-history.v1`）、`RatingHistoryChart`、`app/rating-history.tsx`；入口在 B50 页总分卡下方（7 日变化与记录次数）；支持分享图；纳入备份 |
+| 同步战报 | v1.19.0 | `src/data/sync-report.ts` + `SyncReportCard`：同步后展示 Rating 变化、新进 B50 歌曲与单曲贡献，Rating 上涨时提示 |
+| 目标 Rating 推荐 | v1.19.0 | `src/data/next-rating-target.ts` + `app/rating-target.tsx` + `RatingTargetRow`：按下一档段位列出最划算谱面、所需达成率与 Tap GREAT 容错 |
+| 定数变更提醒 | v1.19.0 | `src/data/level-change.ts`、`src/data/level-store.ts`：曲库更新后与定数基线 diff，只提醒影响 B50（或距门槛 ≤5）的变更；超过 30% 谱面同时变化视为异常不提醒 |
+| 快照对比性能 | v1.19.0 修复 | `src/data/snapshot-battle.ts` 改为增量计算 B50 影响、分片异步、每页 200 行，修复大数据量卡死 |
+| OCR 匹配增强 | v1.19.0 | `src/data/title-search.ts` 覆盖率打分、相邻行拼接、前 5 候选；`TitleRecognizer` 按图分组显示候选与置信度、可手动重选 |
+| 曲绘备用源 | v1.18.0 开发、v1.19.0 发布 | `src/data/cover-chain.ts`：候选链依次尝试，Diving-Fish 失败后回退 LXNS（`assets2.lxns.net/maimai/jacket`）；404/410 内存负缓存，清理曲绘缓存时重置 |
 | APK 发布链路 | 云构建中 | GitHub Actions（tag 触发，回归门禁）→ GitHub Release `MaiMate-latest.apk` → Cloudflare Pages 项目 `maimate-landing`（maimate.flya.ccwu.cc）`_worker.js` 代理 latest 资产 |
 
 ### 3.3 已完成但仍需人工验收的能力
@@ -1115,9 +1124,28 @@ https://maimate.flya.ccwu.cc/MaiMate-latest.apk
 - 发布链路：`GH_TOKEN` 属于 FengLingYaaa 且对 `maimate-app` 有写权限；用户确认 `.env` 中已是轮换后的新 token。由于本机到 `github.com:443` 的 Git 传输被网络阻断，改用 GitHub Git Data API 写入与本地提交完全相同的 tree，更新 `main` 并创建 `v1.17.3` tag；该 tag 触发了 Actions。远端 URL 和 Git Credential Manager 中此前暴露的旧 token 已清除，并已提醒用户撤销。Cloudflare Production 最终部署 ID `25baee57`；`maimate-landing.pages.dev` 与 `maimate.flya.ccwu.cc` 的 `/`、`/changelog.html`、`/changelog`、`/icon.png`、`/MaiMate-latest.apk` 已逐项在线验收通过。
 - 下一步：在 Android 真机安装 `MaiMate-v1.17.3.apk` 验收。发布、官网部署与在线路由验收已完成。
 
-### 未发布（2026-11-09，定数范围条精确输入；本地修改）
+### v1.19.0 前置（2026-11-08，定数范围条精确输入；已随 v1.19.0 发布）
 
 - 用户目标：定数范围条只能拖动、精度不够；新增点数字直接输入精确值，并评估竖向布局。
 - 实际修改：`src/components/RangeSlider.tsx` 每行改为「下限/上限 · − · 滑块 · ＋ · 数值框」；点数值框切换为 `TextInput`（decimal-pad），失焦或按完成提交，非法输入还原；−/＋ 按 0.1 微调。解析/夹取/保序逻辑抽到纯函数 `src/data/range-input.ts`（支持 `13,7`、全角数字、按步长四舍五入、超界夹到 0–15、修改一端时保证 lower ≤ upper）。新增 `scripts/range-input-check.ts` 与 `npm run test:range`。曲库筛选面板与随机抽歌页共用此组件，两处同时生效。
 - 竖向评估（未采用）：`@react-native-community/slider` 无竖向模式，只能旋转 -90°，Android 上布局尺寸与触摸区域不随旋转变化；更关键的是滑块位于可上下滚动的筛选面板里，竖向拖动会与 ScrollView 滚动手势抢夺；竖向还会占用约 250dp 以上高度。精度问题由输入框 + ±0.1 解决，比竖向更直接。
-- 状态：已本地提交、未推送、未创建 PR。
+- 状态：commit `13c25c6`，已随 v1.19.0 发布。
+
+### v1.19.0（2026-11-09，已发布；2026-12-09 补录）
+
+- 用户目标：搜索支持别名；记录并展示 Rating 历史；同步后有战报；给出冲下一档 Rating 的推荐；定数调整时提醒；修复快照对比卡死与 OCR 匹配；缺图曲绘走备用源。
+- 提交：`13c25c6`（定数范围条）、`77fc750`（别名搜索、Rating 历史、快照对比修复、OCR 匹配修复、曲绘备用源）、`fb4197a`（Rating 历史纳入备份、计划页别名标注、曲绘 404 负缓存、同步战报、目标 Rating、定数变更提醒、OCR 逐图候选、自定义别名、Rating 历史分享图）、`6fce72b`（expo-doctor 依赖对齐、版本号与更新日志）。代码注释中的 v1.18.0 是内部开发版本号，未单独发布。
+- 实际修改：新增 `src/api/aliases.ts`、`src/data/{custom-aliases,cover-chain,level-change,level-store,next-rating-target,range-input,rating-history,sync-report}.ts`、`src/store/rating-history-store.ts`、`src/components/{RatingHistoryChart,RatingHistoryShareCard,RatingTargetRow,SyncReportCard}.tsx`、`app/rating-history.tsx`、`app/rating-target.tsx`；重写/扩展 `music-list.ts`（别名与定数搜索）、`song-aliases.ts`、`title-search.ts`、`snapshot-battle.ts`、`backup.ts`/`backup-io.ts`（备份含 Rating 历史与自定义别名）、`TitleRecognizer`、`RangeSlider`、`CoverImage`、`app/b50.tsx`（Rating 历史入口、定数变更提醒）、`app/song/[id].tsx`（别名展示与自定义）。共 69 个文件，+5366/−731。
+- 依赖：Expo 补丁对齐 `expo ~57.0.32`、`expo-router ~57.0.30`、`expo-constants ~57.0.23`、`expo-image-manipulator ~57.0.22`、`expo-image-picker ~57.0.21`、`expo-media-library ~57.0.6`、`expo-sharing ~57.0.25`。
+- 新增回归：`test:range`、`test:search`、`test:snapshot`、`test:rating-history`、`test:cover`、`test:backup-history`、`test:v119`。
+- 版本：`package.json` / `app.json` `1.19.0`，Android versionCode `40`；`src/data/changelog.ts` 已追加 v1.19.0。
+- 发布：tag `v1.19.0` 触发 GitHub Actions，Release `v1.19.0` 于 2026-11-09 由 github-actions 发布为 Latest，含 4 个资产；APK 大小与 SHA-256 本次补录未取得，后续可从 Release/Actions 日志回填。
+- 遗留：当时未同步 README、AGENTS.md、本设计案与官网；见下一条。Android 真机验收待设备。
+
+### 2026-12-09 — 文档同步到 v1.19.0
+
+- 用户目标：v1.19.0 已发布但 README 等文档未更新，补齐文档。
+- 实际修改：`README.md` 下载区改为 v1.19.0，功能列表补充别名搜索、定数精确输入、Rating 历史、战报、目标 Rating、OCR 候选、备用曲绘、备份范围，验证命令补齐全部 `test:*`；`AGENTS.md` Quick Start 改为仓库根 `npm ci --legacy-peer-deps`，补路由与数据层说明；本文件更新头部状态、§3 事实表与已完成能力、补录 v1.19.0 条目；`.landing-deploy/index.html` 与 `changelog.html` 更新到 v1.19.0，`scripts/landing-worker-check.mjs` 断言同步。
+- 验证证据：在 Linux 沙盒 `npm ci --legacy-peer-deps` 后，`npm run lint` 与全部 16 个 `test:*` 通过（含改动后的 `test:landing`）。
+- 状态：本地修改；推送与 Cloudflare Pages 部署需用户确认（官网部署需要 Cloudflare 凭据）。
+- 下一步：推送到 `main`；如需官网同步，执行 BUILD.md 中的 wrangler 部署并在线验收。

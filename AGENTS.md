@@ -5,8 +5,8 @@
 ## Quick Start
 
 ```bash
-cd /home/agent/dsh-workspace/maimate/app
-npm install
+# 在仓库根目录
+npm ci --legacy-peer-deps
 npx expo start
 ```
 
@@ -14,7 +14,9 @@ npx expo start
 
 - **Expo SDK 57** with Expo Router (file-based routing)
 - **State**: Zustand stores in `src/store/`
-- **Data**: Diving-Fish Prober API → `src/api/prober.ts` → `src/data/music-list.ts` (10-dimension filter engine)
+- **Routes**: `app/(tabs)/` (曲库 index / random / plan / fortune / explore / plates / settings/*) plus stack pages `app/b50.tsx`, `rating-history.tsx`, `rating-target.tsx`, `snapshots.tsx`, `song/[id].tsx`
+- **Data**: Diving-Fish Prober API → `src/api/prober.ts` → `src/data/music-list.ts` (10-dimension filter engine + alias search); aliases from Yuzu via `src/api/aliases.ts`; cover fallback chain to LXNS in `src/data/cover-chain.ts`
+- **Pure logic** lives in `src/data/` and is covered by `scripts/*-check.ts` (`npm run test:*`); run `npm run lint` and all `test:*` before committing
 - **UI**: Custom components in `src/components/`, styled with `StyleSheet.create`
 - **Theme**: Deep dark (#0f0f1a) with neon pink/purple/cyan accents — "霓虹舞伴"
 
@@ -26,6 +28,7 @@ npx expo start
 
 ## Docs
 
-- Full design: `docs/DESIGN.md`
+- Full design: `docs/DESIGN.md` (read first; append a change entry per §10 after every step)
+- Build & release: `docs/BUILD.md`
 - Colors: `src/constants/colors.ts`
 - Game constants: `src/constants/game.ts`

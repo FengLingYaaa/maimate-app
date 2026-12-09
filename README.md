@@ -6,11 +6,11 @@ MaiMate 是为 MaimaiDX（舞萌 DX）玩家准备的 Android 辅助应用，帮
 
 ## 下载
 
-**最新正式发布：v1.17.3 · Android arm64 内测 APK**
+**最新正式发布：v1.19.0 · Android arm64 内测 APK**
 
 - [下载 MaiMate-latest.apk](https://github.com/FengLingYaaa/maimate-app/releases/latest/download/MaiMate-latest.apk)
-- [下载 v1.17.3 版本化 APK](https://github.com/FengLingYaaa/maimate-app/releases/download/v1.17.3/MaiMate-v1.17.3.apk)
-- [查看 v1.17.3 Release 说明](https://github.com/FengLingYaaa/maimate-app/releases/tag/v1.17.3)
+- [下载 v1.19.0 版本化 APK](https://github.com/FengLingYaaa/maimate-app/releases/download/v1.19.0/MaiMate-v1.19.0.apk)
+- [查看 v1.19.0 Release 说明](https://github.com/FengLingYaaa/maimate-app/releases/tag/v1.19.0)
 - [查看全部 GitHub Releases](https://github.com/FengLingYaaa/maimate-app/releases)
 
 APK 为 arm64-v8a 构建，面向常见的现代 Android 设备。当前发布包使用 debug 签名，适用于内测；Android 安装时如出现系统确认，请按设备提示操作。
@@ -27,20 +27,21 @@ MaiMate 用 `GET /player/validate` 验证成绩导入 Import-Token，通过后�
 
 ## 主要功能
 
-- **曲库与谱面查询**：搜索歌曲，并按难度、等级、定数、版本、分类、曲师、谱师等条件筛选。
+- **曲库与谱面查询**：搜索歌曲（支持内置 Yuzu 别名与自定义别名、平/片假名互通、输入「13.7」等小数按官方定数精确搜索），并按难度、等级、定数、版本、分类、曲师、谱师等条件筛选；定数范围条可直接输入精确值或 ±0.1 微调。
 - **推分计划**：记录想练的谱面、目标达成率、备注和练习顺序；开启设置后，只将已有成绩低于目标且本次同步达到目标的曲目一次性移至手动顺序末尾，不改变评分/筛选视图。
 - **随机抽歌**：从推分计划、全曲或筛选条件中抽取练习目标。
-- **DX Rating 工具**：估算官方定数下的 DX Rating，并提供拟合定数等参考信息。
-- **成绩与快照**：按用户主动配置的 Diving-Fish Import-Token 只读导入成绩，保存本机快照并比较变化；支持分享全部变化或只分享接口报告的单谱 `records[].ra` 增长曲目。
+- **DX Rating 工具**：估算官方定数下的 DX Rating，并提供拟合定数等参考信息；「目标 Rating」列出冲到下一档最划算的谱面和所需达成率。
+- **Rating 历史**：每次同步记录 Rating，绘制历史曲线并可生成分享图；曲库定数调整时提醒受影响的 B50 歌曲。
+- **成绩与快照**：按用户主动配置的 Diving-Fish Import-Token 只读导入成绩，保存本机快照并比较变化；同步后生成战报（Rating 变化、新进 B50 的歌曲与单曲贡献）；支持分享全部变化或只分享接口报告的单谱 `records[].ra` 增长曲目。
 - **AP50、B50 与练习信息**：在本机成绩基础上浏览榜单、计划和相关统计。
-- **文字 OCR**：从照片中的文字识别歌曲名称并匹配曲库；不进行曲绘识别。
-- **本机数据管理**：支持成绩、计划等数据备份与恢复，并可查看缓存占用。
+- **文字 OCR**：从照片中的文字识别歌曲名称并匹配曲库，按图分组显示候选与置信度、可手动重选；不进行曲绘识别。
+- **本机数据管理**：支持成绩、计划、Rating 历史与自定义别名的备份与恢复，并可查看缓存占用；曲绘缺失时自动改用 LXNS 备用图源。
 
 实际功能以当前发布版本和应用内说明为准。
 
 ## 隐私与数据来源
 
-- 曲库来自 [Diving-Fish 舞萌 DX 查分器](https://maimai.diving-fish.com/)；曲库数据按项目约定标注来源。曲库缓存优先保存在设备上，联网用于数据更新。
+- 曲库来自 [Diving-Fish 舞萌 DX 查分器](https://maimai.diving-fish.com/)；歌曲别名来自 Yuzu 别名库（内置快照，可在线刷新）；缺失曲绘回退到 LXNS 图源；曲库数据按项目约定标注来源。曲库缓存优先保存在设备上，联网用于数据更新。
 - 成绩导入需要用户自行提供 Diving-Fish 的“成绩导入 Import-Token”（不是网页登录 Token）。MaiMate 使用 Token 进行**只读**成绩请求，不提供成绩写入；Token 存放在设备安全存储中，不应通过 Issue、截图或聊天发送给他人。
 - 若 Token 反复被验证为无效，可在设置页运行“诊断成绩连接”。诊断只发送随机无效占位 Token 到 `/player/validate` 与 `/player/records` 确认端点可达性，不会读取或发送已保存 Token；它不能验证用户自己的 Token 是否有效。
 - 计划、导入成绩、快照和偏好设置保存在本机。备份文件由用户主动导出和保管。
@@ -73,6 +74,13 @@ npm run test:rating
 npm run test:backup
 npm run test:update
 npm run test:match
+npm run test:range
+npm run test:search
+npm run test:snapshot
+npm run test:rating-history
+npm run test:cover
+npm run test:backup-history
+npm run test:v119
 ```
 
 Android APK 的构建流程、产物命名和发布说明见 [docs/BUILD.md](docs/BUILD.md)。产品设计、架构约束和变更记录见 [docs/DESIGN.md](docs/DESIGN.md)。
