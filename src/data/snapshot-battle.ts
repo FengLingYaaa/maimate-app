@@ -255,3 +255,21 @@ export async function buildSnapshotBattleReportAsync(
   }
   return builder.finish();
 }
+
+/**
+ * v1.20.0：战报只看 B50 提升，不再展示服务器单曲 RA。
+ * 展示行 = 新增 + 达成率有变化（不含移除、不含「达成率没变、只有服务器 RA 字段变化」的行）。
+ */
+export function battleDisplayRows<T extends Pick<SnapshotBattleRow, 'kind' | 'achievementChanged'>>(rows: T[]): T[] {
+  return rows.filter(row => row.kind !== 'removed' && row.achievementChanged);
+}
+
+/** 对 B50 总分有实际加分的行（b50Delta > 0）。 */
+export function onlyB50Improvements<T extends Pick<SnapshotBattleRow, 'b50Delta'>>(rows: T[]): T[] {
+  return rows.filter(row => row.b50Delta !== null && row.b50Delta > 0);
+}
+
+/** B50 加分合计（各行对 B50 总分的影响之和；与两份快照 B50 总分之差可能因相互挤占而略有不同）。 */
+export function sumB50Increases(rows: Array<Pick<SnapshotBattleRow, 'b50Delta'>>): number {
+  return rows.reduce((sum, row) => sum + (row.b50Delta !== null && row.b50Delta > 0 ? row.b50Delta : 0), 0);
+}

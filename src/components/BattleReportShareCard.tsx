@@ -1,5 +1,6 @@
 /**
- * 快照推分战报分享卡（v1.15.2）：导出用深色卡片，逐曲（曲绘/曲名/难度/±RA）+ 汇总 chips。
+ * 快照推分战报分享卡（v1.15.2）：导出用深色卡片，逐曲（曲绘/曲名/难度/B50 加分）+ 汇总 chips。
+ * v1.20.0：只展示 B50 提升，不再展示服务器单曲 RA。
  * 由快照管理页 ShareCardOverlay 按需渲染捕获；布局独立于页面内战报卡。
  */
 
@@ -9,7 +10,7 @@ import { Colors, DifficultyColorMap, DifficultyLabels } from '../constants';
 import { CoverImage } from './CoverImage';
 import type { MusicData } from '../data/types';
 import type { SnapshotBattleReport } from '../data/snapshot-battle';
-import { onlyServerRaImprovements, sumServerRaIncreases } from '../data/server-ra';
+import { battleDisplayRows, onlyB50Improvements, sumB50Increases } from '../data/snapshot-battle';
 
 interface Row {
   chartKey: string;
@@ -32,15 +33,16 @@ interface Props {
   target: { syncedAt: number; serverRating?: number | null };
   rawData: MusicData[];
   userName?: string;
-  onlyServerRaImprovements?: boolean;
+  onlyB50Improvements?: boolean;
 }
 
 /** v1.18.0：分享图最多画这么多行，避免几千行渲染成超长位图导致内存溢出。 */
 export const SHARE_CARD_ROW_LIMIT = 60;
 
-export function BattleReportShareCard({ report, base, target, rawData, userName, onlyServerRaImprovements: onlyImprovements = false }: Props) {
-  const changedRows = report.rows.filter(row => row.kind !== 'removed');
-  const rows = onlyImprovements ? onlyServerRaImprovements(changedRows) : changedRows;
+export function BattleReportShareCard({ report, base, target, rawData, userName, onlyB50Improvements: onlyImprovements = false }: Props) {
+  const changedRows = battleDisplayRows(report.rows);
+  const improvedRows = onlyB50Improvements(changedRows);
+  const rows = onlyImprovements ? improvedRows : changedRows;
   const musicByKey = new Map(rawData.map(music => [`${music.id}:${music.type}`, music]));
   const raDelta = base.serverRating != null && target.serverRating != null
     ? target.serverRating - base.serverRating
@@ -49,7 +51,7 @@ export function BattleReportShareCard({ report, base, target, rawData, userName,
     <View style={styles.card}>
       <View style={styles.header}>
         <View>
-          <Text style={styles.appName}>MaiMate · 推分战报{onlyImprovements ? '（仅服务器 RA 提升）' : ''}</Text>
+          <Text style={styles.appName}>MaiMate · 推分战报{onlyImprovements ? '（仅 B50 提升）' : ''}</Text>
           {!!userName && <Text style={styles.userName}>{userName}</Text>}
         </View>
       </View>
@@ -66,13 +68,13 @@ export function BattleReportShareCard({ report, base, target, rawData, userName,
           <Text style={styles.chipLabel}>达成率变化</Text>
         </View>
         <View style={styles.chip}>
-          <Text style={styles.chipValue}>{rows.filter(row => row.kind === 'changed' && !row.achievementChanged).length}</Text>
-          <Text style={styles.chipLabel}>RA 更新</Text>
+          <Text style={styles.chipValue}>{improvedRows.length}</Text>
+          <Text style={styles.chipLabel}>B50 提升</Text>
         </View>
         {onlyImprovements ? (
           <View style={styles.chip}>
-            <Text style={styles.chipValue}>+{sumServerRaIncreases(rows)}</Text>
-            <Text style={styles.chipLabel}>单曲服务器 RA 合计</Text>
+            <Text style={styles.chipValue}>+{sumB50Increases(rows)}</Text>
+            <Text style={styles.chipLabel}>B50 加分合计</Text>
           </View>
         ) : raDelta !== null ? (
           <View style={styles.chip}>
@@ -81,7 +83,7 @@ export function BattleReportShareCard({ report, base, target, rawData, userName,
           </View>
         ) : null}
       </View>
-      {rows.length === 0 && <Text style={styles.emptyText}>{onlyImprovements ? '两份快照中没有服务器 RA 提升的曲目' : '两份快照之间成绩没有变化'}</Text>}
+      {rows.length === 0 && <Text style={styles.emptyText}>{onlyImprovements ? '两份快照之间没有让 B50 提升的曲目' : '两份快照之间成绩没有变化'}</Text>}
       {rows.slice(0, SHARE_CARD_ROW_LIMIT).map(row => {
         const music = musicByKey.get(`${row.songId}:${row.musicType}`);
         const diffColor = DifficultyColorMap[row.difficultyIndex] || Colors.accent.secondary;
@@ -103,15 +105,12 @@ export function BattleReportShareCard({ report, base, target, rawData, userName,
                 </Text>
               </View>
               <Text style={styles.battleValue}>
-                {row.kind === 'added' ? '新增 ' : row.achievementChanged ? '达成率变化 ' : '成绩记录 '}
+                {row.kind === 'added' ? '新增 ' : '达成率变化 '}
                 {row.before === null ? '—' : `${row.before.toFixed(4)}%`}
                 {' → '}
                 {row.after === null ? '—' : `${row.after.toFixed(4)}%`}
-                {row.serverRaDelta !== null && row.serverRaDelta > 0 && (
-                  <Text style={styles.raDelta}>  +{row.serverRaDelta} server RA</Text>
-                )}
-                {!onlyImprovements && row.b50Delta !== null && row.b50Delta > 0 && (
-                  <Text style={styles.b50Delta}>  +{row.b50Delta} local B50</Text>
+                {row.b50Delta !== null && row.b50Delta > 0 && (
+                  <Text style={styles.b50Delta}>  +{row.b50Delta} B50</Text>
                 )}
               </Text>
             </View>
@@ -150,7 +149,6 @@ const styles = StyleSheet.create({
   battleTitle: { flex: 1, fontSize: 11.5, fontWeight: '700', color: '#f0e6ff' },
   battleDiff: { fontSize: 9.5, fontWeight: '800' },
   battleValue: { fontSize: 10, color: '#c8bce0' },
-  raDelta: { fontWeight: '900', color: '#3dd68c' },
   b50Delta: { fontWeight: '800', color: '#ff6b9d' },
   footer: { fontSize: 8, color: '#5a4a6e', textAlign: 'center', marginTop: 2 },
 });

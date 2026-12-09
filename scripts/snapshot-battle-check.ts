@@ -6,7 +6,7 @@
  * 失败时以非零退出码结束，供 npm run test:snapshot 门禁使用。
  */
 
-import { buildSnapshotBattleReport, buildSnapshotBattleReportAsync } from '../src/data/snapshot-battle';
+import { battleDisplayRows, buildSnapshotBattleReport, buildSnapshotBattleReportAsync, onlyB50Improvements, sumB50Increases } from '../src/data/snapshot-battle';
 import { computeB50 } from '../src/data/b50';
 import type { MusicData, PlayerScore, ScoreSnapshot } from '../src/data/types';
 import fixture from './fixtures/music-data.json';
@@ -99,6 +99,20 @@ void (async () => {
     isCancelled: () => cancelled,
   });
   expect(cancelledReport === null, '取消后返回 null（页面切走不再写状态）');
+
+  // v1.20.0：战报只看 B50 提升。
+  {
+    const rows = [
+      { kind: 'changed' as const, achievementChanged: true, b50Delta: 3 },
+      { kind: 'changed' as const, achievementChanged: false, b50Delta: null },
+      { kind: 'added' as const, achievementChanged: true, b50Delta: 0 },
+      { kind: 'removed' as const, achievementChanged: true, b50Delta: null },
+      { kind: 'added' as const, achievementChanged: true, b50Delta: 5 },
+    ];
+    expect(battleDisplayRows(rows).length === 3, '展示行不含移除与「只有服务器 RA 变化」的行');
+    expect(onlyB50Improvements(battleDisplayRows(rows)).length === 2, '仅 B50 提升：b50Delta > 0 的行');
+    expect(sumB50Increases(rows) === 8, 'B50 加分合计');
+  }
 
   if (failures > 0) {
     console.error(`snapshot-battle-check: ${failures} failed`);

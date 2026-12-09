@@ -1,19 +1,21 @@
 /**
  * 快照管理（v1.13.0）：查看本地保存的成绩快照并支持删除。
+ * v1.20.0：快照存文件（精简 + 增量），对比时按需读取；战报只展示 B50 提升，不再展示服务器单曲 RA；
+ * 弹窗改用应用内 AppDialog。
  * v1.14.0：两份快照对比。v1.15.0：推分战报——逐曲卡片（曲绘/曲名/难度徽章/
  * 旧→新达成率/±Rating）+ 汇总条（新增/上分/移除计数与总 Rating 变化）；
  * 保留数量由设置驱动（默认 20，可设至多 1000）。
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { Colors, DifficultyColorMap, DifficultyLabels } from '../src/constants';
 import { CoverImage } from '../src/components/CoverImage';
 import { ShareCardOverlay } from '../src/components/ShareCardOverlay';
 import { BattleReportShareCard } from '../src/components/BattleReportShareCard';
-import { buildSnapshotBattleReportAsync, type SnapshotBattleReport } from '../src/data/snapshot-battle';
-import { onlyServerRaImprovements } from '../src/data/server-ra';
+import { battleDisplayRows, buildSnapshotBattleReportAsync, onlyB50Improvements, type SnapshotBattleReport } from '../src/data/snapshot-battle';
+import { AppDialog, confirmDialog, noticeDialog, type AppDialogRequest } from '../src/components/AppDialog';
 import { shareCardFileName } from '../src/data/share-card';
 import { useMusicStore, useScoreStore, useSettingsStore } from '../src/store';
 import type { MusicData } from '../src/data/types';
@@ -33,7 +35,8 @@ export default function SnapshotsPage() {
   const [comparison, setComparison] = useState<{ base: SnapshotMeta; target: SnapshotMeta } | null>(null);
   // v1.15.2：战报分享卡预览开关。
   const [shareVisible, setShareVisible] = useState(false);
-  const [shareOnlyServerRa, setShareOnlyServerRa] = useState(false);
+  const [shareOnlyB50, setShareOnlyB50] = useState(false);
+  const [dialog, setDialog] = useState<AppDialogRequest | null>(null);
 
   // v1.18.0：对比计算移出渲染路径——分片异步计算（setTimeout(0) 让出主线程），
   // 计算期间显示「计算中」，切换/收起时取消在途计算。
@@ -54,7 +57,7 @@ export default function SnapshotsPage() {
         if (!cancelled && result) setReport(result);
       })
       .catch(() => {
-        if (!cancelled) Alert.alert('对比失败', '快照对比计算出错，请重试。');
+        if (!cancelled) setDialog(noticeDialog('对比失败', '快照读取或对比计算出错，请重试。'));
       })
       .finally(() => {
         if (!cancelled) setComputing(false);
@@ -63,27 +66,23 @@ export default function SnapshotsPage() {
       cancelled = true;
     };
   }, [comparison, rawData, loadSnapshot]);
-  const serverRaRows = useMemo(
-    () => report ? onlyServerRaImprovements(report.rows) : [],
+  const b50Rows = useMemo(
+    () => report ? onlyB50Improvements(battleDisplayRows(report.rows)) : [],
     [report],
   );
 
   const confirmDelete = (snapshotId: string, syncedAt: number) => {
-    Alert.alert(
+    setDialog(confirmDialog(
       '删除快照',
       `删除 ${new Date(syncedAt).toLocaleString()} 的快照？只影响本机对照记录，不影响成绩与服务器。`,
-      [
-        { text: '取消', style: 'cancel' },
-        {
-          text: '删除',
-          style: 'destructive',
-          onPress: () => {
-            setDeletingId(snapshotId);
-            void deleteSnapshot(snapshotId).finally(() => setDeletingId(null));
-          },
-        },
-      ],
-    );
+      '删除',
+      () => {
+        setDeletingId(snapshotId);
+        void deleteSnapshot(snapshotId)
+          .catch(() => setDialog(noticeDialog('删除失败', '快照文件删除失败，请重试。')))
+          .finally(() => setDeletingId(null));
+      },
+    ));
   };
 
   const startCompare = (snapshot: SnapshotMeta) => {
@@ -127,11 +126,12 @@ export default function SnapshotsPage() {
             report={report}
             rawData={rawData}
             onClose={() => setComparison(null)}
-            onShare={(onlyServerRa) => {
-              setShareOnlyServerRa(onlyServerRa);
+            onShare={(onlyB50) => {
+              setShareOnlyB50(onlyB50);
               setShareVisible(true);
             }}
-            serverRaImprovementCount={serverRaRows.length}
+            b50ImprovementCount={b50Rows.length}
+            showDialog={setDialog}
           />
         )}
         {compareBase && (
@@ -175,46 +175,49 @@ export default function SnapshotsPage() {
               target={comparison.target}
               rawData={rawData}
               userName={profile?.nickname ?? profile?.username}
-              onlyServerRaImprovements={shareOnlyServerRa}
+              onlyB50Improvements={shareOnlyB50}
             />
           )}
         />
       )}
+      <AppDialog request={dialog} onClose={() => setDialog(null)} />
     </View>
   );
 }
 
 /** 推分战报卡片：汇总条 + 逐曲战报行（曲绘/曲名/难度/达成率变化/±Rating）。 */
-function BattleReportCard({ base, target, report, rawData, onClose, onShare, serverRaImprovementCount }: {
+function BattleReportCard({ base, target, report, rawData, onClose, onShare, b50ImprovementCount, showDialog }: {
   base: SnapshotMeta;
   target: SnapshotMeta;
   report: SnapshotBattleReport;
   rawData: MusicData[];
   onClose: () => void;
-  onShare: (onlyServerRaImprovements: boolean) => void;
-  serverRaImprovementCount: number;
+  onShare: (onlyB50Improvements: boolean) => void;
+  b50ImprovementCount: number;
+  showDialog: (request: AppDialogRequest) => void;
 }) {
   const router = useRouter();
   // v1.18.0：差异再多也只先渲染前 200 行，点「加载更多」每次再加 200 行。
   const [visibleCount, setVisibleCount] = useState(BATTLE_PAGE_SIZE);
   useEffect(() => setVisibleCount(BATTLE_PAGE_SIZE), [report]);
   const musicByKey = useMemo(() => new Map(rawData.map(music => [`${music.id}:${music.type}`, music])), [rawData]);
-  const displayRows = useMemo(() => report.rows.filter(row => row.kind !== 'removed'), [report]);
-  const shareChoices = () => Alert.alert(
-    '分享推分战报',
-    `服务器 RA 有明确提升的曲目：${serverRaImprovementCount} 首。只分享此类曲目时，不会用本地 B50 估算代替服务器数据。`,
-    [
-      { text: '取消', style: 'cancel' },
-      { text: '全部成绩变化', onPress: () => onShare(false) },
+  const displayRows = useMemo(() => battleDisplayRows(report.rows), [report]);
+  const shareChoices = () => showDialog({
+    title: '分享推分战报',
+    message: `让 B50 总分提升的曲目：${b50ImprovementCount} 首。`,
+    actions: [
+      { text: '全部成绩变化', style: 'default', onPress: () => onShare(false) },
       {
-        text: '仅服务器 RA 提升',
+        text: '仅 B50 提升',
+        style: 'primary',
         onPress: () => {
-          if (serverRaImprovementCount > 0) onShare(true);
-          else Alert.alert('没有可分享的曲目', '这两份快照中没有服务器单曲 RA 明确上升的曲目。');
+          if (b50ImprovementCount > 0) onShare(true);
+          else showDialog(noticeDialog('没有可分享的曲目', '这两份快照之间没有让 B50 总分提升的曲目。'));
         },
       },
+      { text: '取消', style: 'cancel' },
     ],
-  );
+  });
   const raDelta = base.serverRating != null && target.serverRating != null
     ? target.serverRating - base.serverRating
     : null;
@@ -244,8 +247,8 @@ function BattleReportCard({ base, target, report, rawData, onClose, onShare, ser
           <Text style={styles.summaryChipLabel}>达成率有变化</Text>
         </View>
         <View style={styles.summaryChip}>
-          <Text style={styles.summaryChipValue}>{report.serverRaOnlyCount}</Text>
-          <Text style={styles.summaryChipLabel}>服务器 RA 更新</Text>
+          <Text style={styles.summaryChipValue}>{b50ImprovementCount}</Text>
+          <Text style={styles.summaryChipLabel}>B50 提升</Text>
         </View>
         {raDelta !== null && (
           <View style={styles.summaryChip}>
@@ -255,7 +258,7 @@ function BattleReportCard({ base, target, report, rawData, onClose, onShare, ser
         )}
       </View>
       <Text style={styles.compareSummary}>
-        记录 {base.recordCount} → {target.recordCount} · 服务器提升曲目 {serverRaImprovementCount} 首
+        记录 {base.recordCount} → {target.recordCount} · B50 提升曲目 {b50ImprovementCount} 首
       </Text>
       {displayRows.length === 0 ? (
         <Text style={styles.compareEmpty}>两份快照之间成绩没有变化</Text>
@@ -295,9 +298,6 @@ function BattleReportCard({ base, target, report, rawData, onClose, onShare, ser
                   {row.before === null ? '—' : `${row.before.toFixed(4)}%`}
                   {' → '}
                   {row.after === null ? '—' : `${row.after.toFixed(4)}%`}
-                  {row.serverRaDelta !== null && row.serverRaDelta > 0 && (
-                    <Text style={styles.ratingDeltaText}>  +{row.serverRaDelta} server RA</Text>
-                  )}
                   {row.b50Delta !== null && row.b50Delta > 0 && (
                     <Text style={styles.localB50DeltaText}>  +{row.b50Delta} B50</Text>
                   )}
@@ -365,6 +365,5 @@ const styles = StyleSheet.create({
   battleTitle: { flex: 1, fontSize: 12, fontWeight: '700', color: Colors.text.primary },
   battleDiff: { fontSize: 9.5, fontWeight: '800' },
   battleValue: { fontSize: 10.5, color: Colors.text.secondary },
-  ratingDeltaText: { fontWeight: '900', color: Colors.functional.success },
   localB50DeltaText: { fontWeight: '800', color: Colors.accent.primary },
 });

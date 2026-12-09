@@ -5,6 +5,7 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { FilterBar, PlanDragList, PlanProgressRing, type PlanDragRow } from '../../src/components';
+import { AppDialog, confirmDialog } from '../../src/components/AppDialog';
 import { Colors, DifficultyColorMap, DifficultyLabels } from '../../src/constants';
 import { getChinaVersionOptions, getVersionOptions } from '../../src/data/version-catalog';
 import { buildScoreIndex, getAliasHitText, getFitChartConstant, getMatchedAliasText, getMusicScore, getMusicSearchScore, getOfficialChartConstant, hasMatchedAlias, hasMatchedTitle, matchesMusic } from '../../src/data/music-list';
@@ -460,30 +461,11 @@ export default function PushPlan() {
       </Modal>
 
       {/* 自定义确认控件 */}
-      <ConfirmDialog request={confirmRequest} onCancel={() => setConfirmRequest(null)} />
+      <AppDialog
+        request={confirmRequest ? confirmDialog(confirmRequest.title, confirmRequest.message, confirmRequest.confirmText, confirmRequest.onConfirm) : null}
+        onClose={() => setConfirmRequest(null)}
+      />
     </View>
-  );
-}
-
-function ConfirmDialog({ request, onCancel }: { request: ConfirmRequest | null; onCancel: () => void }) {
-  return (
-    <Modal transparent visible={request !== null} animationType="fade" onRequestClose={onCancel}>
-      <Pressable style={styles.dialogOverlay} onPress={onCancel}>
-        <Pressable style={styles.dialogCard} onPress={event => event.stopPropagation()}>
-          <Text style={styles.dialogTitle}>{request?.title}</Text>
-          <Text style={styles.dialogMessage}>{request?.message}</Text>
-          <View style={styles.dialogActions}>
-            <Pressable style={styles.dialogCancel} onPress={onCancel}><Text style={styles.dialogCancelText}>取消</Text></Pressable>
-            <Pressable
-              style={styles.dialogConfirm}
-              onPress={() => { request?.onConfirm(); onCancel(); }}
-            >
-              <Text style={styles.dialogConfirmText}>{request?.confirmText || '确定'}</Text>
-            </Pressable>
-          </View>
-        </Pressable>
-      </Pressable>
-    </Modal>
   );
 }
 
@@ -569,13 +551,4 @@ const styles = StyleSheet.create({
   emptyText: { fontSize: 16, color: Colors.text.muted, fontWeight: '600' },
   emptySub: { fontSize: 13, color: Colors.text.muted, textAlign: 'center', paddingHorizontal: 24 },
   clearLink: { fontSize: 14, color: Colors.accent.primary, fontWeight: '700' },
-  dialogOverlay: { flex: 1, backgroundColor: Colors.bg.overlay, alignItems: 'center', justifyContent: 'center', padding: 32 },
-  dialogCard: { width: '100%', maxWidth: 340, borderRadius: 16, backgroundColor: Colors.bg.secondary, borderWidth: 1, borderColor: Colors.border.medium, padding: 18, gap: 10 },
-  dialogTitle: { fontSize: 16, fontWeight: '800', color: Colors.text.primary },
-  dialogMessage: { fontSize: 12, lineHeight: 19, color: Colors.text.secondary },
-  dialogActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 4 },
-  dialogCancel: { paddingHorizontal: 16, paddingVertical: 9, borderRadius: 10, backgroundColor: Colors.bg.tertiary },
-  dialogCancelText: { fontSize: 13, color: Colors.text.secondary, fontWeight: '700' },
-  dialogConfirm: { paddingHorizontal: 16, paddingVertical: 9, borderRadius: 10, backgroundColor: Colors.functional.danger },
-  dialogConfirmText: { fontSize: 13, color: '#fff', fontWeight: '800' },
 });
